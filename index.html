@@ -108,7 +108,7 @@
 <script>
 /* ================= Datos ================= */
 const KEY = 'mi-entreno-v1';
-const APP_VERSION = '14/12/26 · 6';
+const APP_VERSION = '14/12/26 · 7';
 function fechaLocal(d = new Date()) { const z = d.getTimezoneOffset() * 60000; return new Date(d - z).toISOString().slice(0, 10); }
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
 function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
@@ -836,6 +836,7 @@ function renderComida() {
       <button onclick="agregarManual()">Agregar</button></details>
     <p class="sub" style="margin-bottom:0">Valores de la tabla del USDA (Departamento de Agricultura de EE.UU.). Son aproximados: una porción casera puede variar.</p></div>`;
   const lista = comidasDe(hoy);
+  h += htmlRec();
   h += `<div class="card"><h2>Lo de hoy</h2>${lista.length ? MOMENTOS.filter(mo => lista.some(c => c.momento === mo)).map(mo =>
       `<div class="sub" style="margin-top:8px;font-weight:700">${mo}</div>` + lista.filter(c => c.momento === mo).map(c => `<div class="item"><div>${esc(c.desc)}<div class="sub">${c.kcal} kcal${c.prot ? ' · ' + c.prot + ' g prot.' : ''}</div></div><button class="chico" onclick="borrar('comidas','${c.id}')">Borrar</button></div>`).join('')).join('')
     : '<p class="sub" style="margin:0">Todavía no anotaste nada hoy.</p>'}</div>`;
@@ -891,6 +892,68 @@ function gramosSel() {
   return enG ? (+$('c-gr').value || 0) : (+v) * (+$('c-cant').value || 0);
 }
 function calcComida() { const c = COMIDAS[selCom], g = gramosSel(); $('c-res').textContent = `${Math.round(g * c[2] / 100)} kcal · ${r1(g * c[3] / 100)} g de proteína`; }
+/* Recomendados: combinaciones sugeridas por la app (no son de una fuente); calorías y proteína calculadas con la tabla del USDA */
+const M = 'Mate (cebado, sin azúcar)';
+const REC = {
+  'Desayuno': [
+    ['Mate con tostadas integrales, queso light y jamón', [[M, '1/2 termo (500 ml)', 1], ['Pan integral tostado', '1 rebanada', 2], ['Queso untable light', '1 cucharada', 2], ['Jamón cocido', '1 feta', 2]]],
+    ['Huevos revueltos con tostada y café con leche', [['Huevos revueltos / omelette', '1 huevo', 2], ['Pan integral tostado', '1 rebanada', 1], ['Café con leche descremada', '1 taza (200 ml)', 1]]],
+    ['Yogur griego con banana y granola', [['Yogur griego descremado', '1 pote (150 g)', 1], ['Banana', '1 banana', 1], ['Granola', '1/4 taza', 1]]],
+    ['Avena con leche y frutillas', [['Avena cocida con leche', '1 taza', 1], ['Frutillas', '1 taza', 1]]],
+  ],
+  'Almuerzo': [
+    ['Pechuga a la plancha con ensalada y arroz integral', [['Pechuga de pollo a la plancha / horno', '1 pechuga mediana', 1], ['Ensalada mixta (sin aderezo)', '1 plato (2 tazas)', 1], ['Arroz integral', '1 guarnición (1 taza)', 1]]],
+    ['Bife con ensalada y papa hervida', [['Bife / churrasco', '1 bife chico', 1], ['Ensalada mixta (sin aderezo)', '1 plato (2 tazas)', 1], ['Papa hervida', '1 papa chica', 1]]],
+    ['Merluza al horno con calabaza y ensalada', [['Merluza / pescado blanco al horno', '1 filet grande', 1], ['Calabaza / zapallo cocido', '1 taza', 1], ['Ensalada mixta (sin aderezo)', '1/2 plato (1 taza)', 1]]],
+    ['Plato de lentejas con ensalada', [['Lentejas', '1 plato (2 tazas)', 1], ['Ensalada mixta (sin aderezo)', '1/2 plato (1 taza)', 1]]],
+    ['Ensalada completa con atún y huevo', [['Atún en lata', '1 lata', 1], ['Huevo duro / poché', '1 huevo', 1], ['Ensalada mixta (sin aderezo)', '1 plato (2 tazas)', 1], ['Papa hervida', '1 papa chica', 1]]],
+  ],
+  'Merienda': [
+    ['Mate con yogur griego y una manzana', [[M, '1/2 termo (500 ml)', 1], ['Yogur griego descremado', '1 pote (150 g)', 1], ['Manzana', '1 manzana chica', 1]]],
+    ['Café con leche y tostada con queso light', [['Café con leche descremada', '1 taza (200 ml)', 1], ['Pan integral tostado', '1 rebanada', 1], ['Queso untable light', '1 cucharada', 1]]],
+    ['Mate con tostada, jamón y tomate', [[M, '1/2 termo (500 ml)', 1], ['Pan integral tostado', '1 rebanada', 1], ['Jamón cocido', '1 feta', 2], ['Tomate', '1 rodaja', 2]]],
+  ],
+  'Cena liviana': [
+    ['Dos huevos duros con ensalada', [['Huevo duro / poché', '1 huevo', 2], ['Ensalada mixta (sin aderezo)', '1 plato (2 tazas)', 1]]],
+    ['Omelette de espinaca con tomate', [['Huevos revueltos / omelette', '1 huevo', 2], ['Espinaca cruda', '1 taza', 2], ['Tomate', '1 tomate mediano', 1]]],
+    ['Merluza al horno con ensalada', [['Merluza / pescado blanco al horno', '1 filet', 1], ['Ensalada mixta (sin aderezo)', '1 plato (2 tazas)', 1]]],
+    ['Sopa de verduras con pechuga', [['Sopa de verduras', '1 plato de sopa (1,5 tazas)', 1], ['Pechuga de pollo a la plancha / horno', '1 pechuga chica', 1]]],
+    ['Atún con ensalada y huevo', [['Atún en lata', '1 lata', 1], ['Huevo duro / poché', '1 huevo', 1], ['Ensalada mixta (sin aderezo)', '1 plato (2 tazas)', 1]]],
+  ],
+  'Si te da hambre': [
+    ['Un yogur griego descremado', [['Yogur griego descremado', '1 pote (150 g)', 1]]],
+    ['Una manzana', [['Manzana', '1 manzana mediana', 1]]],
+    ['Un huevo duro', [['Huevo duro / poché', '1 huevo', 1]]],
+    ['Bastones de zanahoria y pepino', [['Zanahoria cruda', '1 zanahoria', 1], ['Pepino', '1 taza en rodajas', 1]]],
+    ['Dos fetas de pavo con tomate', [['Pavo (pechuga)', '1 feta', 2], ['Tomate', '1 tomate mediano', 1]]],
+    ['Media taza de queso cottage', [['Queso cottage', '1 taza', 0.5]]],
+    ['Una mandarina o naranja', [['Mandarina', '1 mandarina', 1]]],
+    ['Un puñado chico de almendras (ojo: son calóricas)', [['Almendras', '1 puñado (1 onza)', 0.5]]],
+  ],
+};
+const REC_MOM = { 'Desayuno': 'Desayuno', 'Almuerzo': 'Almuerzo', 'Merienda': 'Merienda', 'Cena liviana': 'Cena', 'Si te da hambre': 'Colación' };
+let recTab = null;
+function calcRec(items) {
+  let k = 0, pr = 0; const det = [];
+  for (const [n, por, q] of items) {
+    const c = COMIDAS.find(x => x[0] === n), pp = c && c[4].find(x => x[0] === por); if (!pp) continue;
+    const g = pp[1] * q; k += g * c[2] / 100; pr += g * c[3] / 100;
+    det.push(`${n.split(' (')[0].split(' /')[0]} (${q === 1 ? por : (q === 0.5 ? '½' : q) + ' × ' + por.replace(/^1 /, '')})`);
+  }
+  return { kcal: Math.round(k), prot: r1(pr), det };
+}
+function tabRecDefecto() { const h = new Date().getHours(); return h < 11 ? 'Desayuno' : h < 15 ? 'Almuerzo' : h < 19 ? 'Merienda' : 'Cena liviana'; }
+function htmlRec() {
+  const t = recTab || tabRecDefecto();
+  return `<div class="card" id="rec"><h2>Recomendados</h2><p class="sub" style="margin-top:0">¿No sabés qué comer? Opciones sanas con las porciones. Tocá "Lo comí" y se anota sola.</p>
+    <div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${Object.keys(REC).map(k => `<button class="chico" style="${k === t ? 'background:var(--ac);color:#fff' : ''}" onclick="recTab='${k}';$('rec').outerHTML=htmlRec()">${k}</button>`).join('')}</div>
+    ${REC[t].map((r, i) => { const c = calcRec(r[1]); return `<div class="item"><div><b>${r[0]}</b><div class="sub">${c.det.join(' · ')}</div><div class="sub"><b style="color:var(--txt)">${c.kcal} kcal</b> · ${c.prot} g de proteína</div></div><button class="chico" onclick="comiRec('${t}',${i})">Lo comí</button></div>`; }).join('')}
+    <p class="sub" style="margin-bottom:0">Son sugerencias de la app, no de una fuente. Las calorías salen de la tabla del USDA, como el resto.</p></div>`;
+}
+function comiRec(t, i) {
+  const r = REC[t][i], c = calcRec(r[1]);
+  S.comidas.push({ id: uid(), fecha: fechaLocal(), momento: REC_MOM[t], desc: r[0], kcal: c.kcal, prot: c.prot }); guardar(); render(); toast(`Anotado: ${c.kcal} kcal`);
+}
 function agregarComida() {
   const c = COMIDAS[selCom], g = gramosSel(); if (!(g > 0)) { toast('Poné cuánto comiste'); return; }
   const por = $('c-por'), txt = por.value === 'g' ? `${Math.round(g)} g` : `${String(+$('c-cant').value).replace('.', ',')} × ${por.options[por.selectedIndex].text}`;
