@@ -109,7 +109,7 @@
 <script>
 /* ================= Datos ================= */
 const KEY = 'mi-entreno-v1';
-const APP_VERSION = '14/12/26 · 8';
+const APP_VERSION = '14/12/26 · 9';
 function fechaLocal(d = new Date()) { const z = d.getTimezoneOffset() * 60000; return new Date(d - z).toISOString().slice(0, 10); }
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
 function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
@@ -415,7 +415,7 @@ function metaComida() {
   const bmr = 10 * kg + 6.25 * p.altura - 5 * p.edad + (p.sexo === 'H' ? 5 : -161);   // Mifflin-St Jeor
   const base = bmr * 1.3;                                                                // vida diaria sin contar los entrenamientos
   const deficit = o.total * 7700 / o.dias;                                               // ~7.700 kcal por kg de grasa
-  const ejercicio = 3 * (kcalMet(MET_PESA, 35) + kcalMet(6, 30)) / 7;                     // 3 sesiones por semana de pesa + trote, promediado por día
+  const w = semanaPlan(), ejercicio = [1, 2, 3].reduce((a, r) => a + kcalMet(MET_PESA, minPesa(rutinaPesa(letraPesa(w, r), w))) + kcalSalida(w, r), 0) / 7;   // las 3 sesiones de esta semana del plan, promediadas por día
   const piso = p.sexo === 'H' ? 1500 : 1200;
   let meta = Math.round((base - (deficit - ejercicio)) / 50) * 50, aviso = '';
   if (meta < piso) { meta = piso; aviso = `Para llegar en ${S.objetivo.meses} meses tendrías que comer menos de ${piso} kcal, y no conviene. La meta queda en ${piso}: vas a llegar un poco más tarde.`; }
@@ -502,9 +502,7 @@ function renderHoy() {
     if (hoyHecha && !prox.pesa && !prox.cardio) h += `<div class="card plano"><p class="sub" style="margin:0">Dejá un día de descanso antes de la próxima sesión. Abajo te queda a mano.</p></div>`;
     h += `<div class="card">${htmlSesion(prox.num, w, prox, true)}</div>`;
   }
-  h += `<div class="card"><h2>Comida de hoy</h2>${m
-    ? `<div class="stats"><div><b>${td.kcal}</b><span>de ${m.meta} kcal</span></div><div><b>${Math.round(td.prot)}</b><span>de ${m.prot} g prot.</span></div></div><div class="barra ${td.kcal > m.meta ? 'pasado' : ''}"><i style="width:${Math.min(100, td.kcal / m.meta * 100)}%"></i></div>`
-    : '<p class="sub" style="margin:0">Completá altura, edad y sexo en la pestaña Comida para calcular tu meta.</p>'}<button onclick="irA('comida')">Anotar comida</button></div>`;
+  h += tarjetaMeta().replace(/<\/div>$/, `<button onclick="irA('comida')">Anotar comida</button></div>`);
   h += `<div class="card"><h2>Actividad libre</h2><p class="sub" style="margin:0">Fuera del plan, cuando quieras.</p><div class="opciones"><button onclick="empezarCardio('trote',0)">Trote</button><button onclick="empezarCardio('bici',0)">Bici</button><button onclick="empezarCardio('bici-fija',0)">Bici fija</button></div></div>`;
   if (w > 9) h += `<div class="aviso">Terminaste los programas base (8 semanas de pesa y 9 de trote). Seguís con la última semana de cada uno. StrengthLog recomienda repetir el programa con una pesa más pesada.</div>`;
   $('v-hoy').innerHTML = h;
@@ -869,6 +867,32 @@ function graficoComida7(meta) {
   return `<svg viewBox="0 0 ${W} ${H}" width="100%">${vals.map((v, i) => `<rect x="${m + i * bw + 5}" y="${Y(v)}" width="${bw - 10}" height="${H - m - Y(v)}" rx="5" fill="${v > meta ? '#ff4d4d' : '#4a53ff'}"/><text x="${m + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${fmtFecha(dias[i]).slice(0, 2)}</text>`).join('')}
     <line x1="${m}" x2="${W - m}" y1="${Y(meta)}" y2="${Y(meta)}" stroke="#fff" stroke-dasharray="4 4"/><text x="${W - m}" y="${Y(meta) - 4}" text-anchor="end">meta ${meta}</text></svg>`;
 }
+/* Tarjeta: qué hay que hacer cada día para llegar a la meta de peso */
+function tarjetaMeta() {
+  const o = objetivoInfo(), m = metaComida(), ob = S.objetivo, td = totalDia(fechaLocal());
+  let h = `<div class="card"><h2>Para bajar ${r1(o.total)} kg en ${ob.meses} meses</h2>
+    <div class="stats"><div><b>${Math.round(o.total * 7700 / o.dias)}</b><span>kcal menos por día</span></div><div><b>${o.porSemana.toFixed(2)}</b><span>kg por semana</span></div></div>
+    <p class="sub">Cada kilo de grasa son unas 7.700 kcal: ${r1(o.total)} kg × 7.700 ÷ ${o.dias} días = ${Math.round(o.total * 7700 / o.dias)} kcal por día que tenés que gastar de más o comer de menos.</p>`;
+  if (!m) return h + `<p style="margin-bottom:6px">Para decirte cuánto comer necesito tus datos:</p>
+    <div class="fila"><div><label>Altura (cm)</label><input class="md-alt" type="number" inputmode="numeric"></div><div><label>Edad</label><input class="md-edad" type="number" inputmode="numeric"></div></div>
+    <label>Sexo</label><select class="md-sexo"><option value="">Elegí</option><option value="H">Hombre</option><option value="M">Mujer</option></select>
+    <button class="pri" onclick="guardarDatosMeta(this)">Calcular</button></div>`;
+  const resta = m.meta - td.kcal;
+  return h + `<table class="tabla" style="margin-top:6px">
+      <tr><td>Gastás por día sin entrenar</td><td style="text-align:right"><b>${m.base}</b> kcal</td></tr>
+      <tr><td>Los entrenamientos suman (promedio por día)</td><td style="text-align:right"><b>${m.ejercicio}</b> kcal</td></tr>
+      <tr><td>Falta sacar de la comida</td><td style="text-align:right"><b>${Math.max(0, m.deficit - m.ejercicio)}</b> kcal</td></tr>
+      <tr><td><b>Tenés que comer por día</b></td><td style="text-align:right"><b style="color:var(--ac);font-size:18px">${m.meta}</b> kcal</td></tr>
+      <tr><td>Proteína por día</td><td style="text-align:right"><b>${m.prot}</b> g</td></tr></table>
+    ${m.aviso ? `<div class="aviso">${m.aviso}</div>` : ''}
+    <p style="margin-bottom:0">Hoy llevás <b>${td.kcal}</b> kcal: ${resta >= 0 ? `te quedan <b>${resta}</b>.` : `te pasaste <b style="color:var(--mal)">${-resta}</b>. Mañana compensá un poco o sumá una caminata.`}</p>
+    <p class="sub">Para que salga: las 3 sesiones por semana y comer lo de la meta. Se recalcula sola a medida que bajás de peso. Fórmula de gasto: Mifflin-St Jeor × 1,3.</p></div>`;
+}
+function guardarDatosMeta(btn) {
+  const c = btn.closest('.card'), alt = +c.querySelector('.md-alt').value, edad = +c.querySelector('.md-edad').value, sexo = c.querySelector('.md-sexo').value;
+  if (!(alt > 120 && alt < 230) || !(edad > 14 && edad < 100) || !sexo) { toast('Completá altura, edad y sexo'); return; }
+  Object.assign(S.perfil, { altura: alt, edad, sexo }); guardar(); render(); toast('Listo: ya tenés tu meta por día');
+}
 function guardarDatosComida() {
   const alt = +$('c-alt').value, edad = +$('c-edad').value, sexo = $('c-sexo').value;
   if (!(alt > 120 && alt < 230) || !(edad > 14 && edad < 100) || !sexo) { toast('Completá altura, edad y sexo'); return; }
@@ -1040,6 +1064,7 @@ function renderProg() {
       <select id="g-tipo"><option value="trote">Trote</option><option value="bici">Bici</option></select>
       ${prox ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="g-plan" style="width:auto" checked> Cuenta como la salida de la sesión ${prox.num}</label>` : ''}
       <label>Archivo GPX</label><input type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" onchange="importarGPX(this.files[0]); this.value=''"></div>
+    ${tarjetaMeta()}
     <div class="card"><h2>Calculadora de calorías</h2>
       <select id="k-tipo" onchange="calcKcal()"><option value="trote">Trote</option><option value="caminata">Caminata</option><option value="bici">Bici</option><option value="bici-fija">Bici fija</option><option value="pesa">Pesa rusa</option></select>
       <div class="fila"><div id="k-km-box"><label>Kilómetros</label><input id="k-km" type="number" inputmode="decimal" step="0.1" value="3" oninput="calcKcal()"></div><div><label>Minutos</label><input id="k-min" type="number" inputmode="numeric" value="25" oninput="calcKcal()"></div></div>
