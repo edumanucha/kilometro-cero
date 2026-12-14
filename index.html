@@ -108,7 +108,7 @@
 <script>
 /* ================= Datos ================= */
 const KEY = 'mi-entreno-v1';
-const APP_VERSION = '14/12/26 · 2';
+const APP_VERSION = '14/12/26 · 3';
 function fechaLocal(d = new Date()) { const z = d.getTimezoneOffset() * 60000; return new Date(d - z).toISOString().slice(0, 10); }
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
 function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
@@ -202,6 +202,33 @@ const NHS = {
   6: [[T(300), C(180), T(480), C(180), T(300)], [T(600), C(180), T(600)], [T(1500)]],
   7: [[T(1500)]], 8: [[T(1680)]], 9: [[T(1800)]]
 };
+/* ================= Después del Couch to 5K: Hal Higdon =================
+   Novice 10K (8 semanas): halhigdon.com/training-programs/10k-training/novice-10k/
+   Novice 1 Half Marathon (12 semanas): halhigdon.com/training-programs/half-marathon-training/novice-1-half-marathon/
+   Las 3 salidas de la semana son las de martes, jueves y domingo del plan (la del domingo es la larga). Km convertidos de las millas originales.
+   Los días de "cross" (bici, natación, caminar) y la salida optativa del miércoles de la media maratón no se cuentan acá. */
+const H10 = [[4.0, 3.2, 4.8], [4.0, 3.2, 5.6], [4.0, 3.2, 6.4], [4.8, 3.2, 6.4], [4.8, 3.2, 7.2], [4.8, 3.2, 8.0], [4.8, 3.2, 8.8], [4.8, 3.2, 10.0]];
+const H21 = [[4.8, 4.8, 6.4], [4.8, 4.8, 6.4], [5.6, 5.6, 8.0], [5.6, 5.6, 8.0], [6.4, 6.4, 9.7], [6.4, 6.4, 5.0], [7.2, 7.2, 11.3], [7.2, 7.2, 12.9], [8.0, 8.0, 10.0], [8.0, 8.0, 14.5], [8.0, 8.0, 16.1], [6.4, 3.2, 21.1]];   // semana 6: carrera de 5 km · semana 9: carrera de 10 km · semana 12: media maratón
+const CARRERA = { 'H21-6': '5 km', 'H21-9': '10 km', 'H21-12': 'media maratón (21,1 km)', 'H10-8': '10 km' };
+/* Plan completo: semanas del Couch to 5K desde la que te toca según la prueba, después 10K y después media maratón */
+function planTrote() {
+  const d = S.perfil.c25kDesde || 1, L = [];
+  for (let k = d; k <= 9; k++) L.push({ f: 'NHS', sw: k });
+  for (let k = 1; k <= 8; k++) L.push({ f: 'H10', sw: k });
+  for (let k = 1; k <= 12; k++) L.push({ f: 'H21', sw: k });
+  return L;
+}
+const NOMBRE_PLAN = { NHS: 'Couch to 5K', H10: 'Plan 10K', H21: 'Media maratón' };
+function semTrote(w) { const L = planTrote(); return L[Math.min(w, L.length) - 1]; }
+const MIN_POR_KM = 7.5;   // ritmo estimado para calcular minutos y calorías (elección de la app, no de la fuente)
+function salida(w, r) {
+  const x = semTrote(w);
+  if (x.f === 'NHS') { const core = nucleoNHS(x.sw, r); return { ...x, tramos: tramosNHS(x.sw, r), core, min: Math.round(totalTramos(tramosNHS(x.sw, r)) / 60) }; }
+  const km = (x.f === 'H10' ? H10 : H21)[x.sw - 1][r - 1], carrera = r === 3 ? CARRERA[x.f + '-' + x.sw] : null;
+  return { ...x, km, carrera, min: Math.round(km * MIN_POR_KM) };
+}
+function kcalSalida(w, r) { const s = salida(w, r); return s.tramos ? s.tramos.reduce((a, t) => a + kcalMet(t[0] === 'T' ? 8.3 : 3.5, t[1] / 60), 0) : kcalActividad('trote', s.km, s.min * 60); }
+function semanaMedia() { return planTrote().length; }
 function nucleoNHS(w, r) { const s = NHS[Math.min(w, 9)]; return s[Math.min(r, s.length) - 1]; }
 function tramosNHS(w, r) { return [['calor', 300], ...nucleoNHS(w, r), ['frio', 300]]; }
 function describirNucleo(core, bici) {
@@ -307,6 +334,11 @@ function linkRecordatorio() {
   const q = new URLSearchParams({ action: 'TEMPLATE', text: 'Entrenar (Kilómetro Cero)', details: 'Abrí la app: https://edumanucha.github.io/kilometro-cero/', dates: `${hoy}T193000/${hoy}T203000`, ctz: 'America/Argentina/Buenos_Aires', recur: 'RRULE:FREQ=WEEKLY;BYDAY=' + diasEntreno().map(d => BY[d]).join(',') });
   return 'https://calendar.google.com/calendar/render?' + q.toString();
 }
+function elegirNivel(v) {
+  S.perfil.c25kDesde = v; guardar(); render();
+  const L = planTrote(), fin = sumarDias(S.perfil.inicioPlan, L.length * 7 - 1);
+  toast(v >= 10 ? `Arrancás con el plan 10K. Media maratón: ${fmtFecha(fin)}` : `Arrancás en la semana ${v} del Couch to 5K. Media maratón: ${fmtFecha(fin)}`);
+}
 function cambiarDia(d, on) { const s = new Set(diasEntreno()); on ? s.add(d) : s.delete(d); S.perfil.dias = [...s].sort(); guardar(); render(); }
 function semanaPlan() { return Math.max(1, Math.floor(diasEntre(S.perfil.inicioPlan, fechaLocal()) / 7) + 1); }
 function rangoSemanaPlan() { const d = sumarDias(S.perfil.inicioPlan, (semanaPlan() - 1) * 7); return [d, sumarDias(d, 6)]; }
@@ -347,17 +379,19 @@ const comidasDe = f => S.comidas.filter(c => c.fecha === f);
 const totalDia = f => comidasDe(f).reduce((a, c) => ({ kcal: a.kcal + c.kcal, prot: a.prot + (c.prot || 0) }), { kcal: 0, prot: 0 });
 
 function htmlSesion(num, w, est, conBotones) {
-  const letra = letraPesa(w, num), rut = rutinaPesa(letra, w), core = nucleoNHS(w, num);
+  const letra = letraPesa(w, num), rut = rutinaPesa(letra, w), sl = salida(w, num), core = sl.core;
   let h = `<div class="parte" style="border:0;margin:0;padding:0"><div class="cap">Parte 1 · Pesa rusa ${S.perfil.pesa} kg${est.pesa ? '<span class="tag hecho">hecha</span>' : ''}</div>
     <div style="font-size:19px;font-weight:700;margin:4px 0">Entrenamiento ${letra}</div>
     <div class="sub">Unos ${minPesa(rut)} min · quemás aprox. <b style="color:var(--txt)">${kcalMet(MET_PESA, minPesa(rut))} kcal</b></div>
     <ul class="ej">${rut.map(e => `<li><span class="dosis">${fmtDosis(e)}</span>${EJ[e.id].n}<details><summary>Cómo se hace</summary>${comoSeHace(e.id)}</details></li>`).join('')}</ul>`;
   if (conBotones && !est.pesa) h += `<button class="pri" onclick="abrirPesa(${num})">Empezar pesa guiada</button><details><summary>Ya la hice sin la app</summary><button onclick="marcarPesaManual(${num})">Marcar pesa como hecha</button></details>`;
   h += `</div><div class="parte"><div class="cap">Parte 2 · Trote o bici${est.cardio ? '<span class="tag hecho">hecha</span>' : ''}</div>
-    <div style="font-size:19px;font-weight:700;margin:4px 0">Couch to 5K · semana ${Math.min(w, 9)}, salida ${num}</div>
-    <div class="sub">${Math.round(totalTramos(tramosNHS(w, num)) / 60)} min · quemás aprox. <b style="color:var(--txt)">${kcalNHS(w, num)} kcal</b></div>
-    <p class="sub" style="margin:4px 0">5 min caminando, ${describirNucleo(core)}, y 5 min caminando.</p>
-    <details><summary>Si la hacés en bici</summary><p>Misma estructura y mismos minutos: ${describirNucleo(core, true)}. Los tramos fuertes, pedaleando a un ritmo en el que hablás entrecortado.</p></details>`;
+    <div style="font-size:19px;font-weight:700;margin:4px 0">${NOMBRE_PLAN[sl.f]} · semana ${sl.sw}, salida ${num}</div>
+    <div class="sub">${sl.km ? `${String(sl.km).replace('.', ',')} km, unos ${sl.min} min` : `${sl.min} min`} · quemás aprox. <b style="color:var(--txt)">${kcalSalida(w, num)} kcal</b></div>
+    ${sl.tramos ? `<p class="sub" style="margin:4px 0">5 min caminando, ${describirNucleo(core)}, y 5 min caminando.</p>
+    <details><summary>Si la hacés en bici</summary><p>Misma estructura y mismos minutos: ${describirNucleo(core, true)}. Los tramos fuertes, pedaleando a un ritmo en el que hablás entrecortado.</p></details>`
+    : `<p class="sub" style="margin:4px 0">${sl.carrera ? `<b style="color:var(--ac)">Prueba: ${sl.carrera}.</b> Anotate en una carrera o hacela solo, a tu ritmo. ` : num === 3 ? 'La salida larga de la semana. ' : ''}Corré a un ritmo en el que puedas hablar. Si necesitás, caminá un rato y seguí: lo que importa es completar los km.</p>
+    <details><summary>Si la hacés en bici</summary><p>Pedaleá los mismos minutos que te llevaría trotarla: unos ${sl.min} min. Es un reemplazo de la app, no del plan.</p></details>`}`;
   if (conBotones && !est.cardio) h += `<div class="opciones"><button class="pri" onclick="empezarCardio('trote',${num})">Trote</button><button onclick="empezarCardio('bici',${num})">Bici</button><button onclick="empezarCardio('bici-fija',${num})">Bici fija</button></div>`;
   return h + '</div>';
 }
@@ -373,6 +407,8 @@ function renderHoy() {
   if (S.activo) h += `<div class="card"><h2>${NOMBRE_ACT[S.activo.tipo]} en curso</h2><button class="pri" onclick="irA('trote')">Volver</button></div>`;
   const hayDatos = S.trotes.length + S.sesiones.length + S.comidas.length > 0;
   if (hayDatos && (!S.ultimaCopia || diasEntre(S.ultimaCopia, fechaLocal()) >= 7)) h += `<div class="card"><h2>Guardá una copia</h2><p class="sub" style="margin:0">${S.ultimaCopia ? `Tu última copia es del ${fmtFecha(S.ultimaCopia)}.` : 'Todavía no guardaste ninguna copia de tus datos.'} Mandátela a WhatsApp o Drive por si perdés o cambiás el celular.</p><button class="pri" onclick="exportar()">Guardar copia</button></div>`;
+  if (!S.perfil.c25kDesde) h += `<div class="card" style="border-color:var(--ac)"><h2 style="color:var(--ac)">Antes de arrancar: ¿cuánto trotás?</h2><p class="sub" style="margin-top:0">Para no hacerte empezar de cero. Si no sabés, salí a trotar suave y fijate cuántos minutos aguantás sin parar.</p>
+    <div class="opciones" style="flex-wrap:wrap">${[['Menos de 5 min', 1], ['5 a 10 min', 4], ['10 a 20 min', 6], ['20 a 30 min', 8], ['30 min o más', 10]].map(([t, v]) => `<button onclick="elegirNivel(${v})">${t}</button>`).join('')}</div></div>`;
   h += avisoHoy(prox);
   h += `<div class="card"><div class="stats"><div><b>${r.kcal}</b><span>kcal semana</span></div><div><b>${r.km.toFixed(1)}</b><span>km</span></div><div><b>${hechas}/3</b><span>sesiones</span></div></div>
     <div class="prog" style="margin-top:14px">${est.map(e => `<i class="${e.pesa && e.cardio ? 'ok' : e.pesa || e.cardio ? 'medio' : ''}"></i>`).join('')}</div>
@@ -391,7 +427,6 @@ function renderHoy() {
 }
 function minPesa(rut) { const series = rut.reduce((a, e) => a + e.series, 0); return Math.round((series * 45 + (series - 1) * S.perfil.descanso) / 60) + 5; }
 /* Trote del plan: tramos de trote a ~8 km/h (MET 8,3) y de caminata a ~4,8 km/h (MET 3,5), Compendio de Actividades Físicas */
-function kcalNHS(w, r) { return tramosNHS(w, r).reduce((a, t) => a + kcalMet(t[0] === 'T' ? 8.3 : 3.5, t[1] / 60), 0); }
 function marcarPesaManual(num) { const mp = minPesa(rutinaPesa(letraPesa(semanaPlan(), num), semanaPlan())); S.sesiones.push({ id: uid(), fecha: fechaLocal(), parte: 'pesa', num, letra: letraPesa(semanaPlan(), num), min: mp, kcal: kcalMet(MET_PESA, mp) }); guardar(); render(); toast('Pesa marcada como hecha'); }
 
 /* ================= Pesa guiada ================= */
@@ -489,7 +524,8 @@ let watchId = null, wakeLock = null, tickInt = null;
 const PAUSA_AUTO_MS = 2 * 60 * 1000;
 const usaGPS = a => a.tipo !== 'bici-fija';
 
-function planActivo() { const a = S.activo; return a && a.plan ? tramosNHS(a.plan.w, a.plan.r) : null; }
+function planActivo() { const a = S.activo; if (!a || !a.plan) return null; const sl = salida(a.plan.w, a.plan.r); return sl.tramos || null; }
+function metaActiva() { const a = S.activo; if (!a || !a.plan) return null; const sl = salida(a.plan.w, a.plan.r); return sl.km ? { km: sl.km, porKm: a.tipo === 'trote', seg: sl.min * 60 } : null; }
 function faseEn(tramos, seg) { let acc = 0; for (let i = 0; i < tramos.length; i++) { if (seg < acc + tramos[i][1]) return { i, resta: acc + tramos[i][1] - seg, tramo: tramos[i] }; acc += tramos[i][1]; } return { i: tramos.length, resta: 0, tramo: null }; }
 const totalTramos = t => t.reduce((a, x) => a + x[1], 0);
 function nombreFase(tipo, bici) { return { calor: bici ? 'PEDALEÁ SUAVE' : 'CAMINÁ', frio: bici ? 'PEDALEÁ SUAVE' : 'CAMINÁ', T: bici ? 'PEDALEÁ FUERTE' : 'CORRÉ', C: bici ? 'PEDALEÁ SUAVE' : 'CAMINÁ' }[tipo]; }
@@ -559,6 +595,13 @@ function tick() {
       a.aviso30 = true; const sig = tr[f.i + 1]; decir(`30 segundos y ${sig[0] === 'T' ? (bici ? 'pedaleás fuerte' : 'corrés') : sig[0] === 'frio' ? 'enfriás' : (bici ? 'aflojás' : 'caminás')}.`);
     }
   }
+  const mt = metaActiva();
+  if (mt && $('t-fase-n')) {
+    const resta = mt.porKm ? Math.max(0, mt.km - km) : Math.max(0, mt.seg - seg), listo = resta <= 0;
+    $('t-fase-n').textContent = listo ? 'LLEGASTE' : mt.porKm ? `META ${String(mt.km).replace('.', ',')} KM` : `META ${Math.round(mt.seg / 60)} MIN`;
+    $('t-fase-r').textContent = listo ? 'Tocá Fin para guardar' : mt.porKm ? `faltan ${resta.toFixed(2)} km` : `faltan ${fmtTiempo(Math.round(resta))}`;
+    if (listo && !a.metaOk && !a.pausado) { a.metaOk = true; guardar(); decir(`Llegaste a la meta de hoy. ${frase(FRASES_OK)} Tocá Fin para guardar.`, true); vibrar([300, 150, 300, 150, 300]); }
+  }
   if (tr && $('t-fase-n')) {
     const f = faseEn(tr, seg), el = $('t-fase');
     if (f.tramo) { $('t-fase-n').textContent = nombreFase(f.tramo[0], bici); $('t-fase-r').textContent = `${fmtTiempo(f.resta)} · tramo ${f.i + 1} de ${tr.length} · quedan ${fmtTiempo(totalTramos(tr) - seg)}`; el.className = 'fase' + (f.tramo[0] === 'T' ? ' T' : ''); }
@@ -570,6 +613,7 @@ function tick() {
     a.proxAviso = (Math.floor(a.dist / cada) + 1) * cada; guardar();
     let t = `${decirDist(Math.floor(a.dist / cada) * cada)}. Tiempo ${decirTiempo(seg)}. ${bici ? `Velocidad ${Math.round(km / (seg / 3600))} kilómetros por hora` : decirRitmo(seg, km)}.`;
     if (tr) { const resta = totalTramos(tr) - seg; if (resta > 30) t += ` Faltan ${decirTiempo(resta)}.`; }
+    if (mt && mt.porKm && mt.km - km > 0.2) t += ` Faltan ${decirDist(Math.round((mt.km - km) * 1000))}.`;
     decir(t);
   }
   /* Pausa automática: si el GPS anda y no te moviste más de 15 m en 2 minutos */
@@ -609,10 +653,11 @@ function onPosError(e) { const est = $('t-estado'); if (est) est.textContent = e
 
 function empezarCardio(tipo, num) {
   if (S.activo) { irA('trote'); return; }
-  const n = Date.now(), w = Math.min(semanaPlan(), 9);
+  const n = Date.now(), w = semanaPlan();
   S.activo = { tipo, inicio: n, acum: 0, seg: n, pausado: false, dist: 0, ult: null, precision: null, ruta: [], ancla: null, ultMov: n, plan: num ? { w, r: num, num } : null, faseIdx: null };
   guardar(); arrancarSensores(); irA('trote'); renderTrote();
   if (!num) decir(`Arrancamos. ${NOMBRE_ACT[tipo]} libre.`, true);
+  else { const mt = metaActiva(); if (mt) decir(`Arrancamos. Meta de hoy: ${mt.porKm ? decirDist(Math.round(mt.km * 1000)) : decirTiempo(mt.seg)}. Ritmo cómodo, que puedas hablar.`, true); }
 }
 function pausarCardio(auto) {
   const a = S.activo, n = Date.now();
@@ -643,9 +688,9 @@ function renderPlan() {
     <p class="sub">${o.porSemana > 1 ? 'Es un ritmo muy exigente: más de 1 kg por semana cuesta sostenerlo. Conviene darle más meses.' : 'Es un ritmo exigente pero sano: lo recomendable es bajar entre 0,5 y 1 kg por semana.'} Al principio vas a bajar más rápido (se va agua) y después se estabiliza: no te asustes si alguna semana no baja.</p></div>
   <div class="card"><h2>Las 3 patas</h2><ul class="ej">
     <li><b>Comida</b><span class="dosis">${m ? m.meta + ' kcal/día' : 'completá tus datos'}</span><div class="sub">Es lo que más pesa. Proteína en cada comida${m ? ` (${m.prot} g por día)` : ''}, verduras en la mitad del plato, y cuidado con las bebidas con azúcar y el alcohol.</div></li>
-    <li><b>Entrenamiento</b><span class="dosis">3 días</span><div class="sub">Cada día, pesa rusa y después trote o bici. Un día de descanso entre sesiones.</div></li>
+    <li><b>Entrenamiento</b><span class="dosis">3 días · meta: media maratón</span><div class="sub">Cada día, pesa rusa y después trote o bici. Un día de descanso entre sesiones.</div></li>
     <li><b>Moverte en el día</b><span class="dosis">8.000 pasos</span><div class="sub">Caminar suma mucho y casi no cansa. Usá el contador de pasos del celular.</div></li></ul></div>
-  <div class="card plano"><h2 style="margin:10px 0 0">Esta semana · ${w}</h2><p class="sub">3 sesiones. Cada una: pesa rusa (StrengthLog) y después trote o bici (Couch to 5K).</p></div>`;
+  <div class="card plano"><h2 style="margin:10px 0 0">Esta semana · ${w}</h2><p class="sub">3 sesiones. Cada una: pesa rusa (StrengthLog) y después trote o bici (${NOMBRE_PLAN[semTrote(w).f]}).</p></div>`;
   const px = proximaSesion();
   for (const e of est) h += `<div class="card"><details ${px && e.num === px.num ? 'open' : ''}><summary style="font-size:17px;color:var(--txt)"><b>Sesión ${e.num}</b>${e.pesa && e.cardio ? '<span class="tag hecho">completa</span>' : e.pesa || e.cardio ? '<span class="tag">a medias</span>' : ''}</summary><div style="margin-top:12px">${htmlSesion(e.num, w, e, true)}</div></details></div>`;
   const kbw = Math.min(w, 8), nw = Math.min(w, 9);
@@ -654,9 +699,9 @@ function renderPlan() {
       ${KB[L].sem.map((s, i) => `<tr class="${i + 1 === kbw ? 'actual' : ''}"><td>${i + 1}</td>${s.map((x, j) => `<td style="text-align:left">${x[0]}×${x[1]}${EJ[KB[L].ej[j]].metros ? 'm' : ''}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')}
     <p class="sub">Fuente: <a href="https://www.strengthlog.com/single-kettlebell-workout-plan/" target="_blank">strengthlog.com</a></p>
     <p class="sub"><b style="color:var(--txt)">Agregado al final de cada sesión</b> (no es del programa, lo pediste vos): A suma flexiones y curl; B suma flexiones cerradas y curl. Semanas 1 a 4: 2 series de 8 a 12; desde la semana 5: 3 series. Cuando te salgan 12 en todas las series, pasá a la versión más difícil (sin rodillas o sin banco). La dosis sigue la recomendación del <a href="https://pubmed.ncbi.nlm.nih.gov/19204579/" target="_blank">ACSM</a> para principiantes (1 a 3 series de 8 a 12). Ojo: hacer pecho no quema la grasa del pecho en particular; esa baja con el déficit de calorías, y el músculo hace que la zona quede firme.</p></div>
-  <div class="card"><h2>Programa completo de trote</h2><p class="sub">NHS Couch to 5K: 9 semanas, 3 salidas por semana. Cada salida empieza y termina con 5 min caminando. Si una semana te cuesta, repetila.</p>
-    <table class="tabla" style="font-size:13px">${Object.keys(NHS).map(k => NHS[k].map((c, i) => `<tr class="${+k === nw ? 'actual' : ''}"><td>Sem ${k}${NHS[k].length > 1 ? ` · salida ${i + 1}` : ''}</td><td style="text-align:left">${describirNucleo(c)}</td></tr>`).join('')).join('')}</table>
-    <p class="sub">Fuente: <a href="https://www.nhs.uk/better-health/get-active/get-running-with-couch-to-5k/couch-to-5k-running-plan/" target="_blank">nhs.uk</a>. Lo de hacerla en bici con la misma estructura es una adaptación de la app, no del NHS.</p></div>
+  <div class="card"><h2>Programa completo de trote</h2><p class="sub">Meta: <b style="color:var(--txt)">media maratón (21,1 km)</b> en la semana ${semanaMedia()} (${fmtFecha(sumarDias(S.perfil.inicioPlan, semanaMedia() * 7 - 1))}). 3 salidas por semana. ${S.perfil.c25kDesde ? `Según tu prueba, ${S.perfil.c25kDesde >= 10 ? 'salteás el Couch to 5K' : `arrancás el Couch to 5K en la semana ${S.perfil.c25kDesde}`}. <a href="#" onclick="S.perfil.c25kDesde=null;guardar();render();irA('hoy');return false">Cambiar</a>` : 'Hacé la prueba en Hoy para saber desde dónde arrancás.'}</p>
+    <table class="tabla" style="font-size:13px"><tr><th>Sem</th><th style="text-align:left">Plan</th><th style="text-align:left">Salidas</th></tr>${planTrote().map((x, i) => `<tr class="${i + 1 === Math.min(w, planTrote().length) ? 'actual' : ''}"><td>${i + 1}</td><td style="text-align:left">${NOMBRE_PLAN[x.f]} ${x.sw}</td><td style="text-align:left">${[1, 2, 3].map(r => { const sl = salida(i + 1, r); return sl.km ? (sl.carrera ? `<b>${sl.carrera}</b>` : String(sl.km).replace('.', ',') + ' km') : sl.min + ' min'; }).join(' · ')}</td></tr>`).join('')}</table>
+    <p class="sub">Fuentes: <a href="https://www.nhs.uk/better-health/get-active/get-running-with-couch-to-5k/couch-to-5k-running-plan/" target="_blank">Couch to 5K del NHS</a> (los minutos incluyen 5 de caminata al principio y al final), <a href="https://www.halhigdon.com/training-programs/10k-training/novice-10k/" target="_blank">Hal Higdon Novice 10K</a> y <a href="https://www.halhigdon.com/training-programs/half-marathon-training/novice-1-half-marathon/" target="_blank">Hal Higdon Novice 1 media maratón</a>. De Hal Higdon tomé las 3 salidas de martes, jueves y domingo; la del domingo es la larga. Sus planes suman días de "cross" (bici, natación, caminar) y la media maratón una salida optativa el miércoles: si querés más, sumá bici esos días. La prueba de nivel, el ritmo estimado de ${MIN_POR_KM} min/km y el reemplazo por bici son de la app.</p></div>
   <p class="sub" style="padding:0 4px">Las calorías son estimaciones. Antes de arrancar un cambio grande de peso conviene un chequeo con tu médico o nutricionista.</p>`;
   $('v-plan').innerHTML = h;
 }
