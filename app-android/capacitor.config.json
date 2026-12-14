@@ -1,0 +1,17 @@
+{
+  "appId": "io.github.edumanucha.kilometrocero",
+  "appName": "Kilómetro Cero",
+  "webDir": "www",
+  "server": {
+    "url": "https://edumanucha.github.io/kilometro-cero/",
+    "androidScheme": "https"
+  },
+  "android": {
+    "useLegacyBridge": true
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#4a53ff"
+    }
+  }
+}

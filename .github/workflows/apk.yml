@@ -1,0 +1,51 @@
+name: APK de Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app-android/**', '.github/workflows/apk.yml', 'icon-512.png']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Instalar Capacitor
+        run: npm install --no-audit --no-fund
+      - name: Crear proyecto Android
+        run: npx cap add android && node scripts/ajustar-android.js && npx cap sync android
+      - name: Firma (siempre la misma, para poder actualizar sin perder datos)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > android/app/firma.jks
+          cat >> android/app/build.gradle <<GRADLE
+          android {
+            signingConfigs { firma { storeFile file('firma.jks'); storePassword System.getenv('KEYSTORE_PASS'); keyAlias 'kmcero'; keyPassword System.getenv('KEYSTORE_PASS') } }
+            buildTypes { release { signingConfig signingConfigs.firma; minifyEnabled false } }
+          }
+          GRADLE
+      - name: Compilar APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk ../kilometro-cero.apk
+          cd ..
+          gh release delete apk --yes --cleanup-tag || true
+          gh release create apk kilometro-cero.apk --title "App de Android" --notes "Bajá kilometro-cero.apk desde el celular e instalala. Compilado desde ${GITHUB_SHA::7}."

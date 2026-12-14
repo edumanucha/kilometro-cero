@@ -108,7 +108,7 @@
 <script>
 /* ================= Datos ================= */
 const KEY = 'mi-entreno-v1';
-const APP_VERSION = '14/12/26 · 3';
+const APP_VERSION = '14/12/26 · 4';
 function fechaLocal(d = new Date()) { const z = d.getTimezoneOffset() * 60000; return new Date(d - z).toISOString().slice(0, 10); }
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
 function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
@@ -127,7 +127,7 @@ function cargar() {
   return s;
 }
 let S = cargar();
-function guardar() { localStorage.setItem(KEY, JSON.stringify(S)); }
+function guardar() { localStorage.setItem(KEY, JSON.stringify(S)); if (NATIVO) programarAvisos(); }
 const pesoActual = () => S.pesos.length ? S.pesos[S.pesos.length - 1].kg : S.objetivo.kgInicio;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -142,12 +142,60 @@ function fmtMin(s) { const m = Math.floor(s / 60), r = s % 60; return r ? (m ? `
 const r1 = x => Math.round(x * 10) / 10;
 const vibrar = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
 
+/* ================= App de Android (Capacitor): GPS, voz y avisos que siguen con el celular bloqueado =================
+   En el navegador todo esto queda apagado y la app usa lo de la web. */
+const CAP = window.Capacitor, NATIVO = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+const plug = n => { try { return NATIVO ? ((CAP.Plugins && CAP.Plugins[n]) || CAP.registerPlugin(n)) : null; } catch (e) { return null; } };
+const BG = plug('BackgroundGeolocation'), TTS = plug('TextToSpeech'), LN = plug('LocalNotifications'), FS = plug('Filesystem'), SH = plug('Share');
+let bgId = null, bgPend = false;
+async function bgIniciar(msg, cb) {
+  if (!BG || bgId || bgPend) return; bgPend = true;
+  try { if (LN) await LN.requestPermissions(); } catch (e) {}
+  try {
+    bgId = await BG.addWatcher({ backgroundTitle: 'Kilómetro Cero', backgroundMessage: msg, requestPermissions: true, stale: false, distanceFilter: 0 }, (loc, err) => {
+      if (err) { if (err.code === 'NOT_AUTHORIZED' && confirm('La app necesita tu ubicación para medir los km. ¿Abrir los ajustes?')) BG.openSettings(); return; }
+      cb(loc);
+    });
+  } catch (e) {} finally { bgPend = false; }
+}
+function bgParar() { if (BG && bgId) BG.removeWatcher({ id: bgId }).catch(() => {}); bgId = null; }
+function callarVoz() { if (TTS) TTS.stop().catch(() => {}); else if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+/* Aviso de las 19:30 los días de entreno, solo si ese día todavía no entrenaste (se reprograma cada vez que abrís o guardás algo) */
+let avisosT = null;
+function programarAvisos() {
+  if (!LN) return; clearTimeout(avisosT);
+  avisosT = setTimeout(async () => {
+    try {
+      const ids = Array.from({ length: 15 }, (_, i) => ({ id: 1000 + i })); await LN.cancel({ notifications: ids });
+      const out = [], ahora = new Date();
+      for (let i = 0; i < 15; i++) {
+        const f = sumarDias(fechaLocal(), i), at = new Date(f + 'T19:30:00');
+        if (at <= ahora || !diasEntreno().includes(diaSem(f)) || entrenoEl(f)) continue;
+        out.push({ id: 1000 + i, title: 'Hoy toca entrenar', body: FRASES_DALE[i % FRASES_DALE.length], schedule: { at, allowWhileIdle: true } });
+      }
+      if (out.length) await LN.schedule({ notifications: out });
+    } catch (e) {}
+  }, 1500);
+}
+/* Fin del descanso de la pesa con la pantalla apagada */
+function avisoDescanso(on) {
+  if (!LN) return;
+  LN.cancel({ notifications: [{ id: 2000 }] }).catch(() => {});
+  if (on && G && G.fase === 'descanso' && G.hasta > Date.now() + 2000) {
+    const sig = siguienteDe(G.ei, G.si), e = sig && G.ejs[sig.ei];
+    LN.schedule({ notifications: [{ id: 2000, title: 'Terminó el descanso', body: e ? `${EJ[e.id].n}, serie ${sig.si}` : 'Seguí con la rutina', schedule: { at: new Date(G.hasta), allowWhileIdle: true } }] }).catch(() => {});
+  }
+}
+document.addEventListener('visibilitychange', () => avisoDescanso(document.visibilityState === 'hidden'));
+
 /* ================= Voz (suena encima de la música; Android baja un poco el volumen mientras habla) ================= */
 let vozEs = null;
 function elegirVoz() { const vs = speechSynthesis.getVoices(); vozEs = vs.find(v => /es[-_](AR|419|US|MX)/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null; }
 if ('speechSynthesis' in window) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
 function decir(t, urgente) {
-  if (!S.perfil.voz || !('speechSynthesis' in window)) return;
+  if (!S.perfil.voz) return;
+  if (TTS) { TTS.speak({ text: t, lang: 'es-AR', rate: 1.0, queueStrategy: urgente ? 0 : 1 }).catch(() => {}); return; }
+  if (!('speechSynthesis' in window)) return;
   if (urgente) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(t); u.lang = vozEs ? vozEs.lang : 'es-AR'; if (vozEs) u.voice = vozEs; u.rate = 1.05;
   speechSynthesis.speak(u);
@@ -392,7 +440,7 @@ function htmlSesion(num, w, est, conBotones) {
     <details><summary>Si la hacés en bici</summary><p>Misma estructura y mismos minutos: ${describirNucleo(core, true)}. Los tramos fuertes, pedaleando a un ritmo en el que hablás entrecortado.</p></details>`
     : `<p class="sub" style="margin:4px 0">${sl.carrera ? `<b style="color:var(--ac)">Prueba: ${sl.carrera}.</b> Anotate en una carrera o hacela solo, a tu ritmo. ` : num === 3 ? 'La salida larga de la semana. ' : ''}Corré a un ritmo en el que puedas hablar. Si necesitás, caminá un rato y seguí: lo que importa es completar los km.</p>
     <details><summary>Si la hacés en bici</summary><p>Pedaleá los mismos minutos que te llevaría trotarla: unos ${sl.min} min. Es un reemplazo de la app, no del plan.</p></details>`}`;
-  if (conBotones && !est.cardio) h += `<div class="opciones"><button class="pri" onclick="empezarCardio('trote',${num})">Trote</button><button onclick="empezarCardio('bici',${num})">Bici</button><button onclick="empezarCardio('bici-fija',${num})">Bici fija</button></div>`;
+  if (conBotones && !est.cardio) h += `<details><summary>Ya la hice sin la app (o falló el GPS)</summary><button onclick="irA('prog');setTimeout(()=>{$('ma-tipo').value='trote';$('ma-plan').checked=true;cambiaManual();$('ma-tipo').scrollIntoView({block:'center'})},50)">Cargar trote o bici a mano</button></details><div class="opciones"><button class="pri" onclick="empezarCardio('trote',${num})">Trote</button><button onclick="empezarCardio('bici',${num})">Bici</button><button onclick="empezarCardio('bici-fija',${num})">Bici fija</button></div>`;
   return h + '</div>';
 }
 
@@ -435,14 +483,15 @@ function abrirPesa(num) { const w = semanaPlan(), letra = letraPesa(w, num); G =
 function duracionEstimada(g) { const series = g.ejs.reduce((a, e) => a + e.series, 0); return Math.round((series * 45 + (series - 1) * S.perfil.descanso) / 60) + 5; }
 function siguienteDe(ei, si) { const e = G.ejs[ei]; if (si < e.series) return { ei, si: si + 1 }; if (ei + 1 < G.ejs.length) return { ei: ei + 1, si: 1 }; return null; }
 function anunciarSerie() { const e = G.ejs[G.ei]; decir(`${EJ[e.id].n}. Serie ${G.si} de ${e.series}. ${repsTexto(e)}.`, true); }
-function empezarPesa() { G.t0 = Date.now(); G.fase = 'ej'; pedirWakeLock(); clearInterval(gInt); gInt = setInterval(tickPesa, 250); renderPesa(); anunciarSerie(); }
+function empezarPesa() { G.t0 = Date.now(); G.fase = 'ej'; pedirWakeLock(); if (NATIVO) bgIniciar('Pesa en curso', () => tickPesa()); clearInterval(gInt); gInt = setInterval(tickPesa, 250); renderPesa(); anunciarSerie(); }
 function listoSerie() {
   const sig = siguienteDe(G.ei, G.si);
   if (!sig) { G.fase = 'fin'; G.tFin = Date.now(); renderPesa(); decir('Terminaste la pesa. Buen trabajo. Ahora toca el trote.', true); vibrar([300, 150, 300]); return; }
   G.fase = 'descanso'; G.hasta = Date.now() + S.perfil.descanso * 1000; G.ultHablado = null; renderPesa();
+  if (document.hidden) avisoDescanso(true);
   const e = G.ejs[sig.ei]; decir(`Descansá ${decirTiempo(S.perfil.descanso)}. Después: ${EJ[e.id].n}, serie ${sig.si}.`, true);
 }
-function finDescanso() { const sig = siguienteDe(G.ei, G.si); G.ei = sig.ei; G.si = sig.si; G.fase = 'ej'; G.hasta = 0; vibrar([200, 100, 200]); renderPesa(); anunciarSerie(); }
+function finDescanso() { avisoDescanso(false); const sig = siguienteDe(G.ei, G.si); G.ei = sig.ei; G.si = sig.si; G.fase = 'ej'; G.hasta = 0; vibrar([200, 100, 200]); renderPesa(); anunciarSerie(); }
 function tickPesa() {
   if (!G) return; const tot = $('g-total'); if (tot && G.t0) tot.textContent = fmtTiempo(((G.tFin || Date.now()) - G.t0) / 1000);
   if (G.fase !== 'descanso') return;
@@ -452,11 +501,11 @@ function tickPesa() {
 }
 function sumarDescanso(s) { G.hasta += s * 1000; tickPesa(); }
 function salirPesa() { if (!confirm('¿Salir de la rutina? No se guarda.')) return; terminarPesa(); }
-function terminarPesa() { clearInterval(gInt); gInt = null; G = null; if (!S.activo) soltarWakeLock(); speechSynthesis && speechSynthesis.cancel(); irA('hoy'); render(); }
+function terminarPesa() { clearInterval(gInt); gInt = null; G = null; avisoDescanso(false); if (!S.activo) { soltarWakeLock(); bgParar(); } callarVoz(); irA('hoy'); render(); }
 function guardarPesa() {
   const min = Math.max(1, Math.round((G.tFin - G.t0) / 60000)), kc = kcalMet(MET_PESA, min);
   S.sesiones.push({ id: uid(), fecha: fechaLocal(), parte: 'pesa', num: G.num, letra: G.letra, min, kcal: kc, guiada: true }); guardar();
-  const num = G.num; clearInterval(gInt); gInt = null; G = null; render(); irA('hoy'); toast(`${frase(FRASES_OK)} · ~${kc} kcal`);
+  const num = G.num; clearInterval(gInt); gInt = null; G = null; if (!S.activo) bgParar(); render(); irA('hoy'); toast(`${frase(FRASES_OK)} · ~${kc} kcal`);
 }
 function cambiarDescanso(s) { S.perfil.descanso = s; guardar(); renderPesa(); }
 function renderPesa() {
@@ -622,11 +671,12 @@ function tick() {
 
 function arrancarSensores() {
   const a = S.activo;
-  if (usaGPS(a) && watchId === null && 'geolocation' in navigator) watchId = navigator.geolocation.watchPosition(onPos, onPosError, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+  if (NATIVO && BG) bgIniciar(`${NOMBRE_ACT[a.tipo]} en curso`, loc => { const x = S.activo; if (loc && x && usaGPS(x)) onPos({ coords: { latitude: loc.latitude, longitude: loc.longitude, accuracy: loc.accuracy }, timestamp: loc.time || Date.now() }); if (x) tick(); });
+  else if (usaGPS(a) && watchId === null && 'geolocation' in navigator) watchId = navigator.geolocation.watchPosition(onPos, onPosError, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
   if (!tickInt) tickInt = setInterval(tick, 1000);
   pedirWakeLock();
 }
-function pararSensores() { if (watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; clearInterval(tickInt); tickInt = null; if (!G) soltarWakeLock(); }
+function pararSensores() { if (watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; clearInterval(tickInt); tickInt = null; if (!G) { soltarWakeLock(); bgParar(); } }
 async function pedirWakeLock() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch (e) {} }
 function soltarWakeLock() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
 document.addEventListener('visibilitychange', () => { const a = S.activo; if (document.visibilityState === 'visible' && ((a && !a.fin && !a.pausado) || G)) pedirWakeLock(); });
@@ -669,7 +719,7 @@ function reanudarCardio() { const a = S.activo, n = Date.now(); a.seg = n; a.ult
 function alternarPausa() { S.activo.pausado ? reanudarCardio() : pausarCardio(false); }
 function finalizarCardio() {
   if (!confirm('¿Terminar la actividad?')) return;
-  const seg = segundosTrote(); pararSensores(); speechSynthesis && speechSynthesis.cancel(); if ($('pn')) $('pn').remove();
+  const seg = segundosTrote(); pararSensores(); callarVoz(); if ($('pn')) $('pn').remove();
   S.activo.fin = { seg: Math.round(seg), km: S.activo.dist / 1000 }; guardar(); renderTrote();
 }
 function guardarCardio() {
@@ -863,6 +913,13 @@ function renderProg() {
     <div class="card"><h2>Km por semana</h2>${graficoKm()}<div class="sub">Total: ${tot.toFixed(1)} km en ${S.trotes.length} salidas.</div></div>
     ${calendario()}
     <div class="card"><h2>Ritmo</h2>${graficoRitmo()}</div>
+    <div class="card"><h2>Cargar entrenamiento a mano</h2>
+      <p class="sub" style="margin-top:0">Por si algo falló o lo hiciste sin la app.</p>
+      <select id="ma-tipo" onchange="cambiaManual()"><option value="trote">Trote</option><option value="bici">Bici</option><option value="bici-fija">Bici fija</option><option value="pesa">Pesa rusa</option></select>
+      <div class="fila"><div><label>Fecha</label><input id="ma-fecha" type="date" value="${fechaLocal()}"></div><div><label>Minutos</label><input id="ma-min" type="number" inputmode="numeric" placeholder="30"></div></div>
+      <div id="ma-km-box"><label>Kilómetros</label><input id="ma-km" type="number" inputmode="decimal" step="0.01" placeholder="4.5"></div>
+      ${prox ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="ma-plan" style="width:auto" checked> Cuenta para la sesión ${prox.num}</label>` : '<input type="checkbox" id="ma-plan" style="display:none">'}
+      <button class="pri" onclick="guardarManual()">Guardar</button></div>
     <div class="card"><h2>Importar salida de otra app</h2>
       <p class="sub" style="margin-top:0">Para correr o pedalear con el celular bloqueado: grabá con OpenTracks (gratis, sin cuenta) y al terminar compartí la salida como GPX. Después elegí el archivo acá.</p>
       <select id="g-tipo"><option value="trote">Trote</option><option value="bici">Bici</option></select>
@@ -877,7 +934,7 @@ function renderProg() {
     return `<div class="item"><div>${fmtFecha(t.fecha)} · ${NOMBRE_ACT[t.tipo || 'trote']} · <b>${t.km.toFixed(2)} km</b> · ${fmtTiempo(t.seg)}<div class="sub">${bici ? (t.km > 0 ? r1(t.km / (t.seg / 3600)) + ' km/h' : '') : fmtRitmo(t.seg, t.km) + ' min/km'} · ${t.kcal} kcal${t.plan ? ` · plan sem ${t.plan.w}` : ''}</div></div><div style="display:flex;gap:6px">${t.ruta && t.ruta.flat().length > 1 ? `<button class="chico" onclick="verMapa('${t.id}')">Mapa</button>` : ''}<button class="chico" onclick="borrar('trotes','${t.id}')">Borrar</button></div></div><div id="m-${t.id}"></div>`; }).join('') : '<p class="sub" style="margin:0">Todavía no hay salidas.</p>') + '</div>';
   h += '<div class="card"><h2>Sesiones de pesa</h2>' + (S.sesiones.filter(s => s.parte === 'pesa').length ? [...S.sesiones].filter(s => s.parte === 'pesa').reverse().map(s =>
     `<div class="item"><div>${fmtFecha(s.fecha)} · Entrenamiento ${s.letra}<div class="sub">${s.min} min · ${s.kcal} kcal${s.guiada ? ' · guiada' : ''}</div></div><button class="chico" onclick="borrar('sesiones','${s.id}')">Borrar</button></div>`).join('') : '<p class="sub" style="margin:0">Todavía no hay sesiones.</p>') + '</div>';
-  $('v-prog').innerHTML = h; calcKcal();
+  $('v-prog').innerHTML = h; calcKcal(); cambiaManual();
 }
 async function importarGPX(f) {
   if (!f) return;
@@ -905,6 +962,24 @@ async function importarGPX(f) {
     toast(`Importado: ${km.toFixed(2)} km en ${fmtTiempo(Math.round(seg))}`);
   } catch (e) { toast('No pude leer el archivo GPX'); }
 }
+function cambiaManual() { const t = $('ma-tipo').value; $('ma-km-box').style.display = t === 'pesa' || t === 'bici-fija' ? 'none' : ''; }
+function guardarManual() {
+  const tipo = $('ma-tipo').value, fecha = $('ma-fecha').value || fechaLocal(), min = +$('ma-min').value || 0, km = +$('ma-km').value || 0;
+  if (!min) { toast('Poné cuántos minutos'); return; }
+  if (fecha > fechaLocal()) { toast('La fecha no puede ser futura'); return; }
+  const prox = proximaSesion(), cuenta = $('ma-plan').checked && prox, seg = min * 60;
+  if (tipo === 'pesa') {
+    const num = cuenta ? (estadoSemana().find(e => !e.pesa) || prox).num : 0;
+    S.sesiones.push({ id: uid(), fecha, parte: 'pesa', num, letra: letraPesa(semanaPlan(), num || 1), min, kcal: kcalMet(MET_PESA, min), manual: true });
+  } else {
+    if (tipo !== 'bici-fija' && !km) { toast('Poné los kilómetros'); return; }
+    const num = cuenta ? (estadoSemana().find(e => !e.cardio) || prox).num : 0, plan = num ? { w: semanaPlan(), r: num, num } : null;
+    S.trotes.push({ id: uid(), tipo, fecha, seg, km, kcal: kcalActividad(tipo, km, seg), ruta: [], plan, manual: true });
+    if (plan) S.sesiones.push({ id: uid(), fecha, parte: 'cardio', num, tipo, min, kcal: 0 });
+    S.trotes.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  }
+  guardar(); render(); toast(`Guardado. ${frase(FRASES_OK)}`);
+}
 function calcKcal() {
   const t = $('k-tipo').value, km = +$('k-km').value || 0, min = +$('k-min').value || 0, sinKm = t === 'pesa' || t === 'bici-fija';
   $('k-km-box').style.visibility = sinKm ? 'hidden' : 'visible';
@@ -930,7 +1005,7 @@ function renderYo() {
   <div class="card"><h2>Días de entreno</h2><div style="display:flex;gap:6px;flex-wrap:wrap">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="diachk"><input type="checkbox" ${diasEntreno().includes(d) ? 'checked' : ''} onchange="cambiarDia(${d}, this.checked)">${DIAS_CORTOS[d]}</label>`).join('')}</div>
     <p class="sub">Son los días ideales. Si te salteás uno, lo hacés otro día de la misma semana: cuentan las 3 sesiones.</p>
     <a class="btn" href="${linkRecordatorio()}" target="_blank" rel="noopener" style="display:block;text-align:center">Poner recordatorio a las 19:30 en Google Calendar</a>
-    <p class="sub">La app no puede avisarte con el celular bloqueado, así que el aviso lo da Google Calendar esos días a las 19:30. Ojo: avisa siempre, aunque ya hayas entrenado (la app adentro sí sabe si entrenaste y te felicita).</p></div>
+    <p class="sub">${NATIVO ? 'En la app de Android el aviso de las 19:30 ya viene incluido y solo suena si ese día no entrenaste. El de Google Calendar no hace falta.' : 'Desde el navegador la app no puede avisarte con el celular bloqueado, así que el aviso lo da Google Calendar esos días a las 19:30. Ojo: avisa siempre, aunque ya hayas entrenado. Con la app de Android el aviso viene incluido.'}</p></div>
   <div class="card"><h2>Mis datos</h2>
     <div class="fila"><div><label>Altura (cm)</label><input id="aj-alt" type="number" value="${p.altura || ''}"></div><div><label>Edad</label><input id="aj-edad" type="number" value="${p.edad || ''}"></div></div>
     <label>Sexo (para la fórmula de calorías)</label><select id="aj-sexo"><option value="">Elegí</option><option value="H" ${p.sexo === 'H' ? 'selected' : ''}>Hombre</option><option value="M" ${p.sexo === 'M' ? 'selected' : ''}>Mujer</option></select></div>
@@ -960,6 +1035,11 @@ function guardarAjustes() {
 async function exportar() {
   const nombre = `kilometro-cero-${fechaLocal()}.json`, txt = JSON.stringify({ ...S, activo: null }, null, 2);
   const listo = () => { S.ultimaCopia = fechaLocal(); guardar(); render(); toast('Copia guardada'); };
+  if (FS && SH) {
+    try { const r = await FS.writeFile({ path: nombre, data: txt, directory: 'CACHE', encoding: 'utf8' }); await SH.share({ title: 'Copia de Kilómetro Cero', files: [r.uri] }); listo(); }
+    catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('No se pudo compartir la copia'); }
+    return;
+  }
   try {
     const f = new File([txt], nombre, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Copia de Kilómetro Cero' }); listo(); return; }
@@ -1003,7 +1083,7 @@ render();
 if (S.activo) { irA('trote'); if (!S.activo.fin && !S.activo.pausado) arrancarSensores(); }
 /* Pide al navegador que no borre los datos de la app aunque falte espacio */
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-revisarVersion();
+revisarVersion(); if (NATIVO) programarAvisos();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
