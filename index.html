@@ -93,6 +93,7 @@
   <section id="v-pesa" class="vista"></section>
   <section id="v-plan" class="vista"></section>
   <section id="v-comida" class="vista"></section>
+  <section id="v-calc" class="vista"></section>
   <section id="v-prog" class="vista"></section>
   <section id="v-yo" class="vista"></section>
 </main>
@@ -100,6 +101,7 @@
   <button data-v="hoy" class="on">Hoy</button>
   <button data-v="plan">Plan</button>
   <button data-v="comida">Comida</button>
+  <button data-v="calc">Calcular</button>
   <button data-v="prog">Progreso</button>
   <button data-v="yo">Yo</button>
 </nav>
@@ -109,7 +111,7 @@
 <script>
 /* ================= Datos ================= */
 const KEY = 'mi-entreno-v1';
-const APP_VERSION = '14/12/26 · 9';
+const APP_VERSION = '14/12/26 · 10';
 function fechaLocal(d = new Date()) { const z = d.getTimezoneOffset() * 60000; return new Date(d - z).toISOString().slice(0, 10); }
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
 function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
@@ -425,7 +427,7 @@ function metaComida() {
 /* ================= Vistas ================= */
 function render() {
   $('cabecera').textContent = `Semana ${semanaPlan()}`;
-  renderHoy(); renderTrote(); renderPlan(); renderComida(); renderProg(); renderYo();
+  renderHoy(); renderTrote(); renderPlan(); renderComida(); renderCalc(); renderProg(); renderYo();
 }
 function inicioSemanaCal() { const dow = (new Date().getDay() + 6) % 7; return sumarDias(fechaLocal(), -dow); }
 function resumenSemanaCalendario() {
@@ -502,7 +504,10 @@ function renderHoy() {
     if (hoyHecha && !prox.pesa && !prox.cardio) h += `<div class="card plano"><p class="sub" style="margin:0">Dejá un día de descanso antes de la próxima sesión. Abajo te queda a mano.</p></div>`;
     h += `<div class="card">${htmlSesion(prox.num, w, prox, true)}</div>`;
   }
-  h += tarjetaMeta().replace(/<\/div>$/, `<button onclick="irA('comida')">Anotar comida</button></div>`);
+  { const m = metaComida(), td = totalDia(fechaLocal());
+    h += `<div class="card"><h2>Comida de hoy</h2>${m ? `<div class="stats"><div><b>${td.kcal}</b><span>de ${m.meta} kcal</span></div><div><b>${r1(td.prot)}</b><span>de ${m.prot} g prot.</span></div></div>
+      <div class="prog" style="margin-top:10px"><i class="${td.kcal > m.meta ? '' : 'ok'}" style="flex:none;width:${Math.min(100, td.kcal / m.meta * 100)}%;${td.kcal > m.meta ? 'background:var(--mal)' : ''}"></i></div>` : '<p class="sub" style="margin:0">Cargá tus datos en Calcular para saber cuánto comer por día.</p>'}
+      <div class="opciones"><button onclick="irA('comida')">Anotar comida</button><button onclick="irA('calc')">Ver la cuenta</button></div></div>`; }
   h += `<div class="card"><h2>Actividad libre</h2><p class="sub" style="margin:0">Fuera del plan, cuando quieras.</p><div class="opciones"><button onclick="empezarCardio('trote',0)">Trote</button><button onclick="empezarCardio('bici',0)">Bici</button><button onclick="empezarCardio('bici-fija',0)">Bici fija</button></div></div>`;
   if (w > 9) h += `<div class="aviso">Terminaste los programas base (8 semanas de pesa y 9 de trote). Seguís con la última semana de cada uno. StrengthLog recomienda repetir el programa con una pesa más pesada.</div>`;
   $('v-hoy').innerHTML = h;
@@ -1064,17 +1069,12 @@ function renderProg() {
       <select id="g-tipo"><option value="trote">Trote</option><option value="bici">Bici</option></select>
       ${prox ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="g-plan" style="width:auto" checked> Cuenta como la salida de la sesión ${prox.num}</label>` : ''}
       <label>Archivo GPX</label><input type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" onchange="importarGPX(this.files[0]); this.value=''"></div>
-    ${tarjetaMeta()}
-    <div class="card"><h2>Calculadora de calorías</h2>
-      <select id="k-tipo" onchange="calcKcal()"><option value="trote">Trote</option><option value="caminata">Caminata</option><option value="bici">Bici</option><option value="bici-fija">Bici fija</option><option value="pesa">Pesa rusa</option></select>
-      <div class="fila"><div id="k-km-box"><label>Kilómetros</label><input id="k-km" type="number" inputmode="decimal" step="0.1" value="3" oninput="calcKcal()"></div><div><label>Minutos</label><input id="k-min" type="number" inputmode="numeric" value="25" oninput="calcKcal()"></div></div>
-      <div id="k-res" style="font-size:24px;font-weight:700;margin-top:12px"></div><div class="sub" id="k-det"></div>
-      <p class="sub">Usa tu peso actual (${pesoActual()} kg) y la velocidad. La altura no cambia lo que quemás haciendo ejercicio; sí cambia lo que gastás en reposo, y eso ya está en tu meta de comida. Fórmula: MET del Compendio de Actividades Físicas × peso × horas.</p></div>`;
+`;
   h += '<div class="card"><h2>Trotes y bici</h2>' + (S.trotes.length ? [...S.trotes].reverse().map(t => { const bici = t.tipo === 'bici' || t.tipo === 'bici-fija';
     return `<div class="item"><div>${fmtFecha(t.fecha)} · ${NOMBRE_ACT[t.tipo || 'trote']} · <b>${t.km.toFixed(2)} km</b> · ${fmtTiempo(t.seg)}<div class="sub">${bici ? (t.km > 0 ? r1(t.km / (t.seg / 3600)) + ' km/h' : '') : fmtRitmo(t.seg, t.km) + ' min/km'} · ${t.kcal} kcal${t.plan ? ` · plan sem ${t.plan.w}` : ''}</div></div><div style="display:flex;gap:6px">${t.ruta && t.ruta.flat().length > 1 ? `<button class="chico" onclick="verMapa('${t.id}')">Mapa</button>` : ''}<button class="chico" onclick="borrar('trotes','${t.id}')">Borrar</button></div></div><div id="m-${t.id}"></div>`; }).join('') : '<p class="sub" style="margin:0">Todavía no hay salidas.</p>') + '</div>';
   h += '<div class="card"><h2>Sesiones de pesa</h2>' + (S.sesiones.filter(s => s.parte === 'pesa').length ? [...S.sesiones].filter(s => s.parte === 'pesa').reverse().map(s =>
     `<div class="item"><div>${fmtFecha(s.fecha)} · Entrenamiento ${s.letra}<div class="sub">${s.min} min · ${s.kcal} kcal${s.guiada ? ' · guiada' : ''}</div></div><button class="chico" onclick="borrar('sesiones','${s.id}')">Borrar</button></div>`).join('') : '<p class="sub" style="margin:0">Todavía no hay sesiones.</p>') + '</div>';
-  $('v-prog').innerHTML = h; calcKcal(); cambiaManual();
+  $('v-prog').innerHTML = h; cambiaManual();
 }
 async function importarGPX(f) {
   if (!f) return;
@@ -1102,6 +1102,30 @@ async function importarGPX(f) {
     toast(`Importado: ${km.toFixed(2)} km en ${fmtTiempo(Math.round(seg))}`);
   } catch (e) { toast('No pude leer el archivo GPX'); }
 }
+/* ================= Calcular ================= */
+function renderCalc() {
+  const k = { tipo: 'trote', km: 3, min: 25, ...(window._calc || {}) };
+  $('v-calc').innerHTML = `<div class="card plano"><div class="titulo">Calcular</div></div>
+    ${tarjetaMeta()}
+    <div class="card"><h2>¿Cuánto quema un ejercicio?</h2>
+      <select id="k-tipo" onchange="calcKcal()">${[['trote', 'Trote'], ['caminata', 'Caminata'], ['bici', 'Bici'], ['bici-fija', 'Bici fija'], ['pesa', 'Pesa rusa']].map(([v, n]) => `<option value="${v}" ${v === k.tipo ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <div class="fila"><div id="k-km-box"><label>Kilómetros</label><input id="k-km" type="number" inputmode="decimal" step="0.1" value="${k.km}" oninput="calcKcal()"></div><div><label>Minutos</label><input id="k-min" type="number" inputmode="numeric" value="${k.min}" oninput="calcKcal()"></div></div>
+      <div id="k-res" style="font-size:28px;font-weight:700;margin-top:12px"></div><div class="sub" id="k-det"></div><div id="k-meta" style="margin-top:8px"></div>
+      <p class="sub">Usa tu peso actual (${pesoActual()} kg) y la velocidad. Fórmula: MET del Compendio de Actividades Físicas × peso × horas. La altura no cambia lo que quemás haciendo ejercicio; sí cambia lo que gastás en reposo, y eso está en la cuenta de arriba.</p></div>
+    <div class="card"><h2>¿Cuánto tengo que hacer para quemar…?</h2>
+      <div class="fila"><div><label>Calorías</label><input id="q-kcal" type="number" inputmode="numeric" value="300" oninput="calcQuemar()"></div><div><label>Actividad</label><select id="q-tipo" onchange="calcQuemar()"><option value="trote">Trote</option><option value="caminata">Caminata</option><option value="bici">Bici</option><option value="pesa">Pesa rusa</option></select></div></div>
+      <div id="q-res" style="margin-top:12px"></div>
+      <p class="sub">Calculado a un ritmo típico: trote 8 km/h, caminata 5 km/h, bici 16 km/h.</p></div>`;
+  calcKcal(); calcQuemar();
+}
+function calcQuemar() {
+  const kc = +$('q-kcal').value || 0, t = $('q-tipo').value, vel = { trote: 8, caminata: 5, bici: 16 }[t];
+  if (!kc) { $('q-res').innerHTML = ''; return; }
+  let min;
+  if (t === 'pesa') min = kc / kcalMet(MET_PESA, 60) * 60;
+  else { const kcalHora = kcalActividad(t === 'caminata' ? 'trote' : t, vel, 3600); min = kc / kcalHora * 60; }
+  $('q-res').innerHTML = `<div style="font-size:22px;font-weight:700">${Math.round(min)} min${t !== 'pesa' ? ` · ${r1(vel * min / 60)} km` : ''}</div>`;
+}
 function cambiaManual() { const t = $('ma-tipo').value; $('ma-km-box').style.display = t === 'pesa' || t === 'bici-fija' ? 'none' : ''; }
 function guardarManual() {
   const tipo = $('ma-tipo').value, fecha = $('ma-fecha').value || fechaLocal(), min = +$('ma-min').value || 0, km = +$('ma-km').value || 0;
@@ -1126,6 +1150,8 @@ function calcKcal() {
   const kc = t === 'pesa' ? kcalMet(MET_PESA, min) : kcalActividad(t === 'caminata' ? 'trote' : t, km, min * 60);
   $('k-res').textContent = `${kc} kcal`;
   $('k-det').textContent = sinKm || !km || !min ? (min ? `${Math.round(kc / min * 10) / 10} kcal por minuto` : '') : `${Math.round(kc / km)} kcal por km · ${r1(km / (min / 60))} km/h`;
+  window._calc = { tipo: t, km, min };
+  const m = metaComida(); $('k-meta').innerHTML = m && kc ? `<span class="sub">Es el <b style="color:var(--txt)">${Math.round(kc / m.deficit * 100)}%</b> de las ${m.deficit} kcal que tenés que bajar por día.</span>` : '';
 }
 function verMapa(id) { const cont = $('m-' + id); if (cont.innerHTML) { cont.innerHTML = ''; return; } cont.innerHTML = '<div class="mapa"></div>'; dibujarRuta(cont.firstChild, S.trotes.find(t => t.id === id).ruta); }
 function borrar(lista, id) { if (confirm('¿Borrar este registro?')) { S[lista] = S[lista].filter(x => x.id !== id); guardar(); render(); } }
