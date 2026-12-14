@@ -108,7 +108,7 @@
 <script>
 /* ================= Datos ================= */
 const KEY = 'mi-entreno-v1';
-const APP_VERSION = '14/12/26 · 4';
+const APP_VERSION = '14/12/26 · 5';
 function fechaLocal(d = new Date()) { const z = d.getTimezoneOffset() * 60000; return new Date(d - z).toISOString().slice(0, 10); }
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
 function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
@@ -650,6 +650,15 @@ function tick() {
     $('t-fase-n').textContent = listo ? 'LLEGASTE' : mt.porKm ? `META ${String(mt.km).replace('.', ',')} KM` : `META ${Math.round(mt.seg / 60)} MIN`;
     $('t-fase-r').textContent = listo ? 'Tocá Fin para guardar' : mt.porKm ? `faltan ${resta.toFixed(2)} km` : `faltan ${fmtTiempo(Math.round(resta))}`;
     if (listo && !a.metaOk && !a.pausado) { a.metaOk = true; guardar(); decir(`Llegaste a la meta de hoy. ${frase(FRASES_OK)} Tocá Fin para guardar.`, true); vibrar([300, 150, 300, 150, 300]); }
+  }
+  /* Aviso de mitad: para saber cuándo pegar la vuelta */
+  if (!a.mitadOk && !a.pausado) {
+    const mitad = mt ? (mt.porKm ? km >= mt.km / 2 : seg >= mt.seg / 2) : tr ? seg >= totalTramos(tr) / 2 : false;
+    if (mitad) {
+      a.mitadOk = true; guardar(); vibrar([500, 200, 500]);
+      decir(mt && mt.porKm ? `Llegaste a la mitad: ${decirDist(Math.round(km * 1000))}. Pegá la vuelta.` : `Llegaste a la mitad del tiempo, ${decirTiempo(seg)}. Si estás haciendo ida y vuelta, pegá la vuelta.`, true);
+      toast('Mitad del recorrido: pegá la vuelta');
+    }
   }
   if (tr && $('t-fase-n')) {
     const f = faseEn(tr, seg), el = $('t-fase');

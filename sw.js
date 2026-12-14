@@ -1,6 +1,6 @@
 // Primero intenta la red (para recibir cambios); si no hay conexión usa la copia guardada.
 // Solo guarda la app y la librería del mapa; los pedazos del mapa no se guardan para no llenar el celular.
-const CACHE = 'km-cero-v9';
+const CACHE = 'km-cero-v10';
 const ARCHIVOS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
