@@ -108,7 +108,7 @@
 <script>
 /* ================= Datos ================= */
 const KEY = 'mi-entreno-v1';
-const APP_VERSION = '14/12/26 · 5';
+const APP_VERSION = '14/12/26 · 6';
 function fechaLocal(d = new Date()) { const z = d.getTimezoneOffset() * 60000; return new Date(d - z).toISOString().slice(0, 10); }
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
 function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
@@ -173,6 +173,12 @@ function programarAvisos() {
         if (at <= ahora || !diasEntreno().includes(diaSem(f)) || entrenoEl(f)) continue;
         out.push({ id: 1000 + i, title: 'Hoy toca entrenar', body: FRASES_DALE[i % FRASES_DALE.length], schedule: { at, allowWhileIdle: true } });
       }
+      await LN.cancel({ notifications: [{ id: 3000 }, { id: 3001 }] });
+      const dom = new Date(sumarDias(fechaLocal(), (7 - ahora.getDay()) % 7) + 'T20:00:00'); if (dom <= ahora) dom.setDate(dom.getDate() + 7);
+      out.push({ id: 3000, title: 'Resumen de la semana', body: 'Mirá cómo te fue y cómo viene comparado con la semana pasada.', schedule: { at: dom, allowWhileIdle: true } });
+      const u = ultimoPeso(); let pz = new Date((u ? sumarDias(u, DIAS_PESO) : fechaLocal()) + 'T08:00:00');
+      if (pz <= ahora) { pz = new Date(sumarDias(fechaLocal(), 1) + 'T08:00:00'); }
+      out.push({ id: 3001, title: 'Toca pesarte', body: 'En ayunas, después de ir al baño. Cargalo en la app.', schedule: { at: pz, allowWhileIdle: true } });
       if (out.length) await LN.schedule({ notifications: out });
     } catch (e) {}
   }, 1500);
@@ -423,6 +429,30 @@ function resumenSemanaCalendario() {
   const desde = inicioSemanaCal(), tr = S.trotes.filter(t => t.fecha >= desde), se = S.sesiones.filter(s => s.fecha >= desde);
   return { km: tr.reduce((a, t) => a + t.km, 0), kcal: tr.reduce((a, t) => a + t.kcal, 0) + se.reduce((a, s) => a + (s.kcal || 0), 0), cardios: tr.length, pesas: se.filter(s => s.parte === 'pesa').length };
 }
+/* Resumen semanal (lunes a domingo) y comparación con la semana anterior */
+function resumenEntre(d, h) {
+  const tr = S.trotes.filter(t => t.fecha >= d && t.fecha <= h), se = S.sesiones.filter(s => s.fecha >= d && s.fecha <= h);
+  const dias = new Set([...tr.map(t => t.fecha), ...se.map(s => s.fecha)]);
+  return { km: tr.reduce((a, t) => a + t.km, 0), kcal: tr.reduce((a, t) => a + t.kcal, 0) + se.reduce((a, s) => a + (s.kcal || 0), 0), pesas: se.filter(s => s.parte === 'pesa').length, salidas: tr.length, dias: dias.size };
+}
+function tarjetaResumen() {
+  const dow = new Date().getDay(); if (dow !== 0 && dow !== 1) return '';
+  const lunes = dow === 0 ? sumarDias(fechaLocal(), -6) : sumarDias(fechaLocal(), -7), dom = sumarDias(lunes, 6);
+  const a = resumenEntre(lunes, dom), b = resumenEntre(sumarDias(lunes, -7), sumarDias(lunes, -1));
+  const cmp = (x, y, dec) => { const d = x - y; if (Math.abs(d) < (dec ? 0.05 : 0.5)) return '<span class="sub">igual</span>'; return `<span style="color:${d > 0 ? 'var(--ok)' : 'var(--mal)'}">${d > 0 ? '▲' : '▼'} ${dec ? Math.abs(d).toFixed(1) : Math.round(Math.abs(d))}</span>`; };
+  const fila = (n, x, y, dec, u) => `<tr><td>${n}</td><td style="text-align:right"><b>${dec ? x.toFixed(1) : Math.round(x)}</b>${u}</td><td style="text-align:right">${cmp(x, y, dec)}</td></tr>`;
+  const msj = a.dias === 0 ? 'Semana sin entrenar. No pasa nada: el lunes arrancás de nuevo.' : a.km + a.kcal >= b.km + b.kcal ? '¡Mejor que la semana anterior! Seguí así.' : 'Un poco menos que la semana anterior. Esta semana la recuperás.';
+  return `<div class="card"><h2>${dow === 0 ? 'Resumen de la semana' : 'Cómo te fue la semana pasada'}</h2><div class="sub" style="margin-bottom:6px">Del ${fmtFecha(lunes)} al ${fmtFecha(dom)}, comparado con la semana anterior</div>
+    <table class="tabla">${fila('Kilómetros', a.km, b.km, true, ' km')}${fila('Calorías de entreno', a.kcal, b.kcal, false, ' kcal')}${fila('Días entrenados', a.dias, b.dias, false, '')}${fila('Sesiones de pesa', a.pesas, b.pesas, false, '')}${fila('Salidas de trote o bici', a.salidas, b.salidas, false, '')}</table>
+    <p style="margin-bottom:0">${msj}</p></div>`;
+}
+/* Pesarse cada 2 semanas */
+const DIAS_PESO = 14;
+function ultimoPeso() { return S.pesos.length ? S.pesos[S.pesos.length - 1].fecha : null; }
+function tarjetaPeso() {
+  const u = ultimoPeso(), dias = u ? diasEntre(u, fechaLocal()) : 99; if (dias < DIAS_PESO) return '';
+  return `<div class="card" style="border-color:var(--ac)"><h2 style="color:var(--ac)">Toca pesarte</h2><p class="sub" style="margin-top:0">${u ? `Tu último peso es del ${fmtFecha(u)}.` : ''} Pesate en ayunas, después de ir al baño, y cargalo.</p><button class="pri" onclick="irA('prog');setTimeout(()=>{$('peso-in').focus();$('peso-in').scrollIntoView({block:'center'})},50)">Cargar peso</button></div>`;
+}
 const comidasDe = f => S.comidas.filter(c => c.fecha === f);
 const totalDia = f => comidasDe(f).reduce((a, c) => ({ kcal: a.kcal + c.kcal, prot: a.prot + (c.prot || 0) }), { kcal: 0, prot: 0 });
 
@@ -457,7 +487,7 @@ function renderHoy() {
   if (hayDatos && (!S.ultimaCopia || diasEntre(S.ultimaCopia, fechaLocal()) >= 7)) h += `<div class="card"><h2>Guardá una copia</h2><p class="sub" style="margin:0">${S.ultimaCopia ? `Tu última copia es del ${fmtFecha(S.ultimaCopia)}.` : 'Todavía no guardaste ninguna copia de tus datos.'} Mandátela a WhatsApp o Drive por si perdés o cambiás el celular.</p><button class="pri" onclick="exportar()">Guardar copia</button></div>`;
   if (!S.perfil.c25kDesde) h += `<div class="card" style="border-color:var(--ac)"><h2 style="color:var(--ac)">Antes de arrancar: ¿cuánto trotás?</h2><p class="sub" style="margin-top:0">Para no hacerte empezar de cero. Si no sabés, salí a trotar suave y fijate cuántos minutos aguantás sin parar.</p>
     <div class="opciones" style="flex-wrap:wrap">${[['Menos de 5 min', 1], ['5 a 10 min', 4], ['10 a 20 min', 6], ['20 a 30 min', 8], ['30 min o más', 10]].map(([t, v]) => `<button onclick="elegirNivel(${v})">${t}</button>`).join('')}</div></div>`;
-  h += avisoHoy(prox);
+  h += avisoHoy(prox) + tarjetaPeso() + tarjetaResumen();
   h += `<div class="card"><div class="stats"><div><b>${r.kcal}</b><span>kcal semana</span></div><div><b>${r.km.toFixed(1)}</b><span>km</span></div><div><b>${hechas}/3</b><span>sesiones</span></div></div>
     <div class="prog" style="margin-top:14px">${est.map(e => `<i class="${e.pesa && e.cardio ? 'ok' : e.pesa || e.cardio ? 'medio' : ''}"></i>`).join('')}</div>
     <div class="sub">${hechas} de 3 sesiones completas</div></div>`;
@@ -912,7 +942,7 @@ function renderProg() {
       <p class="sub">${Math.abs(dif) < 0.3 ? 'Vas justo con el plan.' : dif < 0 ? `<span class="bien">Vas ${r1(-dif)} kg adelantado</span> respecto del plan.` : `<span class="mal-t">Vas ${r1(dif)} kg atrasado</span> respecto del plan. Revisá la comida de la semana.`}</p>
       ${graficoPeso()}
       <label>Peso de hoy (kg)</label><div class="fila"><input id="peso-in" type="number" step="0.1" inputmode="decimal" placeholder="${o.actual}"><button class="pri" style="margin:0" onclick="guardarPeso()">Guardar</button></div>
-      <p class="sub">Pesate una vez por semana, el mismo día, en ayunas.</p></div>
+      <p class="sub">Pesate cada dos semanas, en ayunas. La app te avisa cuando toca.</p></div>
     <div class="card"><h2>Hitos mes a mes</h2><table class="tabla">${Array.from({ length: ob.meses }, (_, i) => {
       const f = sumarDias(ob.inicio, Math.round((i + 1) * 30.4)), kg = r1(ob.kgInicio - o.porMes * (i + 1));
       const real = S.pesos.filter(p => p.fecha <= f).slice(-1)[0], llego = real && f <= fechaLocal();
