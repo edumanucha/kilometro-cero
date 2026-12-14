@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Kilómetro Cero</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--bg:#000;--card:#191919;--borde:#2a2a2a;--txt:#fff;--sub:#999;--ac:#4a53ff;--ok:#31ce01;--mal:#ff4d4d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 "Proxima Nova",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:80px}
+  header{padding:16px 18px 0;display:flex;justify-content:space-between;align-items:baseline}
+  header h1{margin:0;font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+  main{padding:4px 16px}
+  .vista{display:none}.vista.on{display:block}
+  .card{background:var(--card);border-radius:24px;padding:18px;margin:12px 0}
+  .card.plano{background:none;padding:6px 2px}
+  .card h2{margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--sub)}
+  .titulo{font-size:30px;font-weight:700;letter-spacing:-.5px;margin:2px 0}
+  .sub{color:var(--sub);font-size:14px}
+  .cap{color:var(--sub);font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700}
+  .stats{display:flex;justify-content:space-between}
+  .stats b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+  .stats span{color:var(--sub);font-size:12px;text-transform:uppercase;letter-spacing:1px}
+  .barra{height:8px;border-radius:4px;background:var(--borde);overflow:hidden;margin:6px 0}.barra i{display:block;height:100%;background:var(--ac);border-radius:4px}
+  .barra.pasado i{background:var(--mal)}
+  .prog{display:flex;gap:5px;margin:4px 0 6px}.prog i{flex:1;height:8px;border-radius:4px;background:var(--borde)}.prog i.ok{background:var(--ac)}.prog i.medio{background:#3a3f8f}
+  .circulo{width:220px;height:220px;border-radius:50%;border:14px solid var(--ac);display:flex;flex-direction:column;align-items:center;justify-content:center;margin:18px auto 14px}
+  .circulo.pausa{border-color:var(--borde)}.circulo.chico{width:190px;height:190px}
+  .grande{font-size:48px;font-weight:700;font-variant-numeric:tabular-nums}
+  .tres{display:flex;justify-content:space-around;text-align:center}.tres b{display:block;font-size:26px;font-variant-numeric:tabular-nums}.tres span{color:var(--sub);font-size:12px;text-transform:uppercase;letter-spacing:1px}
+  .redondos{display:flex;justify-content:center;gap:28px;margin-top:24px}
+  .redondos button{width:92px;height:92px;border-radius:50%;padding:0;margin:0;font-size:15px}
+  .fase{text-align:center;border-radius:20px;padding:12px;margin-top:12px;background:var(--card)}
+  .fase.T{background:var(--ac)}.fase b{display:block;font-size:26px;letter-spacing:2px}.fase span{font-size:13px;opacity:.85}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .dato{background:#000;border-radius:16px;padding:12px;text-align:center}
+  .dato b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+  .dato span{color:var(--sub);font-size:12px}
+  button{font:inherit;border:0;border-radius:300px;padding:15px;width:100%;margin-top:10px;cursor:pointer;font-weight:700;color:var(--txt);background:#2a2a2a}
+  button.pri,button.ok{background:var(--ac);color:#fff}button.fin{background:#fff;color:#000}button.mal{background:var(--mal);color:#fff}
+  button.chico{width:auto;padding:7px 13px;margin:0;font-size:13px;font-weight:600}
+  .opciones{display:flex;gap:8px}.opciones button{padding:13px 6px;font-size:14px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips button{width:auto;margin:0;padding:7px 12px;font-size:13px;font-weight:500}.chips button.on{background:var(--ac)}
+  .fila{display:flex;gap:8px}.fila>*{flex:1}
+  input,select{font:inherit;width:100%;padding:12px;border-radius:14px;border:1px solid var(--borde);background:#000;color:var(--txt)}
+  label{display:block;margin:10px 0 4px;color:var(--sub);font-size:13px}
+  ul.ej{list-style:none;padding:0;margin:8px 0}
+  ul.ej li{border-top:1px solid var(--borde);padding:10px 0}
+  ul.ej li:first-child{border-top:0}
+  ol.pasos{padding-left:20px;margin:8px 0}ol.pasos li{margin:5px 0;font-size:14px}
+  .dosis{color:var(--ac);font-weight:700;float:right}
+  .fig{background:#0d0d0d;border-radius:20px;display:flex;justify-content:center;padding:6px;margin:8px 0}
+  details summary{color:var(--sub);font-size:13px;cursor:pointer;margin-top:3px}
+  details p{margin:4px 0 0;font-size:14px}
+  .parte{border-top:1px solid var(--borde);padding-top:14px;margin-top:14px}
+  .item{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--borde);padding:10px 0}
+  .item:first-of-type{border-top:0}
+  .tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:99px;background:#2a2a2a;margin-left:6px;font-weight:600;vertical-align:middle}
+  .tag.hecho{background:var(--ac);color:#fff}
+  .mapa{height:240px;border-radius:16px;overflow:hidden;margin-top:10px;background:#111}
+  .tiles-oscuras{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
+  .leaflet-container .leaflet-control-attribution{background:rgba(0,0,0,.6);color:#888}.leaflet-control-attribution a{color:#aaa}
+  table.tabla{width:100%;border-collapse:collapse;font-size:14px}table.tabla td,table.tabla th{padding:7px 4px;border-top:1px solid var(--borde);text-align:left}table.tabla td:last-child{text-align:right}
+  table.tabla th{color:var(--sub);font-size:11px;font-weight:600}
+  table.tabla tr.clic{cursor:pointer}table.tabla tr.actual td{color:var(--ac);font-weight:700}
+  nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#000;border-top:1px solid var(--borde);padding-bottom:env(safe-area-inset-bottom);z-index:1000}
+  nav button{background:none;border-radius:0;margin:0;padding:15px 2px;color:#666;font-size:12px;font-weight:600;letter-spacing:.5px}
+  nav button.on{color:#fff}
+  #toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);width:max-content;max-width:88vw;text-align:center;background:#fff;color:#000;font-weight:600;padding:10px 18px;border-radius:99px;display:none;z-index:1001}
+  .aviso{background:#2a1f00;border:1px solid #6b4f00;color:#ffd666;border-radius:14px;padding:10px 12px;font-size:14px;margin-top:10px}
+  .bien{color:var(--ok)}.mal-t{color:var(--mal)}
+  a{color:var(--ac)}
+  svg text{fill:var(--sub);font-size:11px}
+</style>
+</head>
+<body>
+<header><h1>Kilómetro Cero</h1><div class="sub" id="cabecera"></div></header>
+<main>
+  <section id="v-hoy" class="vista on"></section>
+  <section id="v-trote" class="vista"></section>
+  <section id="v-pesa" class="vista"></section>
+  <section id="v-plan" class="vista"></section>
+  <section id="v-comida" class="vista"></section>
+  <section id="v-prog" class="vista"></section>
+  <section id="v-yo" class="vista"></section>
+</main>
+<nav>
+  <button data-v="hoy" class="on">Hoy</button>
+  <button data-v="plan">Plan</button>
+  <button data-v="comida">Comida</button>
+  <button data-v="prog">Progreso</button>
+  <button data-v="yo">Yo</button>
+</nav>
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ================= Datos ================= */
+const KEY = 'mi-entreno-v1';
+function fechaLocal(d = new Date()) { const z = d.getTimezoneOffset() * 60000; return new Date(d - z).toISOString().slice(0, 10); }
+function sumarDias(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
+function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
+function nuevoEstado() {
+  const hoy = fechaLocal();
+  return { perfil: { pesa: 16, inicioPlan: hoy, altura: null, edad: null, sexo: null, voz: true, avisoCada: 500, descanso: 90 },
+    objetivo: { kgInicio: 99, kgMeta: 79, inicio: hoy, meses: 6 },
+    trotes: [], sesiones: [], pesos: [{ fecha: hoy, kg: 99 }], comidas: [], activo: null };
+}
+function cargar() {
+  let s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  const base = nuevoEstado(); if (!s || !s.perfil) return base;
+  s.perfil = { ...base.perfil, ...s.perfil }; s.objetivo = { ...base.objetivo, ...(s.objetivo || {}) };
+  for (const k of ['trotes', 'sesiones', 'pesos', 'comidas']) if (!Array.isArray(s[k])) s[k] = base[k];
+  s.sesiones = s.sesiones.filter(x => x.parte);   // descarta sesiones del formato viejo
+  return s;
+}
+let S = cargar();
+function guardar() { localStorage.setItem(KEY, JSON.stringify(S)); }
+const pesoActual = () => S.pesos.length ? S.pesos[S.pesos.length - 1].kg : S.objetivo.kgInicio;
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* ================= Utilidades ================= */
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(t) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2500); }
+function fmtTiempo(seg) { seg = Math.max(0, Math.round(seg)); const h = Math.floor(seg / 3600), m = Math.floor(seg % 3600 / 60), s = seg % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); }
+function fmtRitmo(seg, km) { if (km < 0.05) return '--'; const p = seg / km; return Math.floor(p / 60) + ':' + String(Math.round(p % 60)).padStart(2, '0'); }
+function fmtFecha(iso) { const [y, m, d] = iso.split('-'); return d + '/' + m; }
+function fmtMin(s) { const m = Math.floor(s / 60), r = s % 60; return r ? (m ? `${m} min ${r} s` : `${r} s`) : `${m} min`; }
+const r1 = x => Math.round(x * 10) / 10;
+const vibrar = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+/* ================= Voz (suena encima de la música; Android baja un poco el volumen mientras habla) ================= */
+let vozEs = null;
+function elegirVoz() { const vs = speechSynthesis.getVoices(); vozEs = vs.find(v => /es[-_](AR|419|US|MX)/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null; }
+if ('speechSynthesis' in window) { elegirVoz(); speechSynthesis.onvoiceschanged = elegirVoz; }
+function decir(t, urgente) {
+  if (!S.perfil.voz || !('speechSynthesis' in window)) return;
+  if (urgente) speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t); u.lang = vozEs ? vozEs.lang : 'es-AR'; if (vozEs) u.voice = vozEs; u.rate = 1.05;
+  speechSynthesis.speak(u);
+}
+function decirTiempo(seg) {
+  seg = Math.round(seg); const h = Math.floor(seg / 3600), m = Math.floor(seg % 3600 / 60), s = seg % 60, p = [];
+  if (h) p.push(`${h} ${h > 1 ? 'horas' : 'hora'}`);
+  if (m) p.push(`${m} ${m > 1 ? 'minutos' : 'minuto'}`);
+  if (s && !h) p.push(`${s} segundos`);
+  return p.join(' ') || '0 segundos';
+}
+function decirDist(m) {
+  m = Math.round(m / 10) * 10; if (m < 1000) return `${m} metros`;
+  const km = Math.floor(m / 1000), r = m % 1000; return `${km} ${km > 1 ? 'kilómetros' : 'kilómetro'}${r ? ' ' + r : ''}`;
+}
+function decirRitmo(seg, km) { const p = seg / km, m = Math.floor(p / 60), s = Math.round(p % 60); return `Ritmo ${m} ${m === 1 ? 'minuto' : 'minutos'}${s ? ' ' + s : ''} por kilómetro`; }
+
+/* ================= Calorías ================= */
+/* MET x peso (kg) x horas. Valores del Compendio de Actividades Físicas, aproximados. */
+const MET_TROTE = [[3, 2.8], [4.8, 3.5], [5.6, 4.3], [6.4, 5.0], [8, 8.3], [9.7, 9.8], [10.8, 10.5], [11.3, 11.0], [12.1, 11.8], [12.9, 12.3], [13.8, 12.8], [14.5, 14.5], [16.1, 16.0]];
+const MET_BICI = [[12, 4.0], [17.7, 6.8], [20.9, 8.0], [24.1, 10.0], [28.2, 12.0]];
+const MET_BICI_FIJA = 6.8, MET_PESA = 5;
+function interp(t, x) {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (x <= t[i][0]) { const [x0, y0] = t[i - 1], [x1, y1] = t[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); }
+  return t[t.length - 1][1];
+}
+function kcalActividad(tipo, km, seg) {
+  if (seg <= 0) return 0; const h = seg / 3600;
+  const met = tipo === 'bici-fija' ? MET_BICI_FIJA : tipo === 'bici' ? interp(MET_BICI, km / h) : interp(MET_TROTE, km / h);
+  return Math.round(met * pesoActual() * h);
+}
+function kcalMet(met, min) { return Math.round(met * pesoActual() * min / 60); }
+function haversine(a, b) {
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const dLa = r(b.la - a.la), dLo = r(b.lo - a.lo);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.la)) * Math.cos(r(b.la)) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/* ================= Programa de trote: NHS Couch to 5K =================
+   Fuente: nhs.uk/better-health/get-active/get-running-with-couch-to-5k/couch-to-5k-running-plan
+   9 semanas, 3 salidas por semana. Cada salida: 5 min caminando, la parte de trote y 5 min caminando. */
+const rep = (par, n) => Array.from({ length: n }, () => par).flat();
+const T = s => ['T', s], C = s => ['C', s];
+const NHS = {
+  1: [rep([T(60), C(90)], 7).concat([T(60)])],
+  2: [rep([T(90), C(120)], 5).concat([T(90)])],
+  3: [[T(90), C(90), T(180), C(180), T(90), C(90), T(180)]],
+  4: [[T(180), C(90), T(300), C(150), T(180), C(90), T(300)]],
+  5: [[T(300), C(180), T(300), C(180), T(300)], [T(480), C(300), T(480)], [T(1200)]],
+  6: [[T(300), C(180), T(480), C(180), T(300)], [T(600), C(180), T(600)], [T(1500)]],
+  7: [[T(1500)]], 8: [[T(1680)]], 9: [[T(1800)]]
+};
+function nucleoNHS(w, r) { const s = NHS[Math.min(w, 9)]; return s[Math.min(r, s.length) - 1]; }
+function tramosNHS(w, r) { return [['calor', 300], ...nucleoNHS(w, r), ['frio', 300]]; }
+function describirNucleo(core, bici) {
+  const n = t => t === 'T' ? (bici ? 'fuerte' : 'trotando') : (bici ? 'suave' : 'caminando');
+  const igual = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+  const out = []; let i = 0;
+  while (i < core.length) {
+    let k = 1; while (igual(core[i + 2 * k], core[i]) && igual(core[i + 2 * k + 1], core[i + 1])) k++;
+    if (k > 1) { out.push(`${k} veces ${fmtMin(core[i][1])} ${n(core[i][0])} + ${fmtMin(core[i + 1][1])} ${n(core[i + 1][0])}`); i += 2 * k; }
+    else { out.push(`${fmtMin(core[i][1])} ${n(core[i][0])}`); i++; }
+  }
+  return out.join(', ');
+}
+const NOMBRE_ACT = { trote: 'Trote', bici: 'Bici', 'bici-fija': 'Bici fija' };
+
+/* ================= Programa de pesa: StrengthLog Beginner Kettlebell Program =================
+   Fuente: strengthlog.com/single-kettlebell-workout-plan (Andreas Abelsson)
+   8 semanas, 3 entrenamientos por semana alternando A y B (semanas impares A-B-A, pares B-A-B).
+   Series con descanso de 1 a 2 minutos. Valores: [series, repeticiones] (la caminata, en metros). */
+const KB = {
+  A: { ej: ['swing', 'goblet', 'press', 'remo', 'carry'], sem: [
+    [[3, 5], [2, 10], [2, 5], [2, 8], [2, 20]], [[3, 8], [2, 12], [2, 6], [2, 10], [2, 30]], [[3, 10], [3, 10], [3, 5], [3, 8], [2, 35]], [[4, 8], [3, 12], [3, 6], [3, 10], [2, 40]],
+    [[4, 10], [3, 13], [3, 7], [3, 11], [3, 30]], [[5, 10], [3, 14], [3, 8], [3, 12], [3, 35]], [[5, 12], [3, 15], [3, 9], [3, 14], [3, 40]], [[5, 15], [3, 15], [3, 10], [3, 15], [3, 45]]] },
+  B: { ej: ['clean', 'estocada', 'pressPiso', 'remo', 'pmrB'], sem: [
+    [[3, 3], [2, 6], [2, 6], [2, 8], [2, 8]], [[3, 4], [2, 8], [2, 8], [2, 10], [2, 10]], [[3, 5], [3, 6], [3, 6], [3, 8], [3, 8]], [[3, 6], [3, 8], [3, 8], [3, 10], [3, 10]],
+    [[4, 5], [3, 9], [3, 9], [3, 11], [3, 12]], [[4, 6], [3, 10], [3, 10], [3, 12], [3, 13]], [[4, 7], [3, 11], [3, 11], [3, 14], [3, 14]], [[4, 8], [3, 12], [3, 12], [3, 15], [3, 15]]] }
+};
+const letraPesa = (w, n) => (w % 2 ? ['A', 'B', 'A'] : ['B', 'A', 'B'])[n - 1];
+function rutinaPesa(letra, w) { const k = KB[letra], s = k.sem[Math.min(w, 8) - 1]; return k.ej.map((id, i) => ({ id, series: s[i][0], reps: s[i][1] })); }
+function fmtDosis(e) { const x = EJ[e.id]; return `${e.series} × ${e.reps}${x.metros ? ' m' : ''}${x.lado ? (x.lado === 'pierna' ? ' por pierna' : ' por brazo') : ''}`; }
+function repsTexto(e) { const x = EJ[e.id]; return x.metros ? `${e.reps} metros` : `${e.reps} repeticiones${x.lado ? (x.lado === 'pierna' ? ' por pierna' : ' por brazo') : ''}`; }
+
+/* Ejercicios: pasos (según la descripción de StrengthLog), búsqueda de video y dibujo animado (poses A y B, vista de costado) */
+const EJ = {
+  swing: { n: 'Swing', video: 'kettlebell swing tecnica', pasos: ['Pies un poco más anchos que los hombros, pesa en el piso delante tuyo.', 'Llevá la cadera atrás y dejá que la pesa pase entre las piernas.', 'Extendé la cadera de golpe: la pesa sube hasta la altura del pecho. Los brazos son sogas, no levantan.'],
+    fig: { dur: 1.6, A: { h: [140, 84], t: [[126, 94], [80, 125]], l1: [[80, 125], [97, 160], [92, 203], [110, 203]], a: [[122, 97], [108, 124], [92, 148]], b: [90, 160] },
+      B: { h: [100, 40], t: [[100, 56], [100, 115]], l1: [[100, 115], [101, 160], [100, 203], [118, 203]], a: [[100, 62], [126, 64], [152, 66]], b: [162, 70] } } },
+  goblet: { n: 'Sentadilla goblet', video: 'goblet squat kettlebell tecnica', pasos: ['Pesa al pecho con las dos manos, tomada de los cuernos.', 'Bajá tan profundo como te resulte cómodo, con la espalda recta.', 'Subí empujando con los talones.'],
+    fig: { dur: 2.4, A: { h: [100, 40], t: [[100, 56], [100, 115]], l1: [[100, 115], [102, 160], [100, 203], [118, 203]], a: [[100, 62], [114, 84], [113, 72]], b: [114, 80] },
+      B: { h: [102, 80], t: [[97, 95], [78, 150]], l1: [[78, 150], [120, 156], [102, 203], [120, 203]], a: [[96, 100], [112, 122], [114, 110]], b: [116, 118] } } },
+  press: { n: 'Press de hombro a una mano', lado: 'brazo', video: 'press kettlebell una mano tecnica', pasos: ['Pesa en posición de rack: mano cerca del hombro y la pesa apoyada en el antebrazo.', 'Empujá hacia arriba hasta estirar el brazo, con la muñeca recta y sin echarte atrás.', 'Bajá controlado. Si a una mano es muy pesada, hacelo con las dos manos tomándola de los cuernos.'],
+    fig: { dur: 2.2, A: { h: [94, 40], t: [[100, 56], [100, 115]], l1: [[100, 115], [102, 160], [100, 203], [118, 203]], a: [[100, 62], [110, 86], [108, 64]], b: [113, 58] },
+      B: { a: [[100, 62], [106, 38], [108, 18]], b: [109, 11] } } },
+  remo: { n: 'Remo a una mano', lado: 'brazo', video: 'remo kettlebell una mano tecnica', pasos: ['Inclinate desde la cadera y apoyá la mano libre en el muslo o en un mueble firme.', 'Llevá la pesa hacia la cadera.', 'Bajala controlado y repetí.'],
+    fig: { dur: 2, x: '<path d="M138 150H195M142 150V203M190 150V203"/>', A: { h: [146, 96], t: [[132, 104], [72, 118]], l1: [[72, 118], [78, 160], [74, 203], [92, 203]], a2: [[132, 104], [143, 128], [150, 150]], a: [[130, 106], [126, 138], [124, 168]], b: [124, 178] },
+      B: { a: [[130, 106], [108, 96], [110, 128]], b: [110, 138] } } },
+  carry: { n: 'Caminata con pesa a un lado', metros: true, video: 'suitcase carry kettlebell', pasos: ['Levantá la pesa con una mano, como si fuera una valija.', 'Caminá erguido sin dejar que el peso te incline hacia un lado.', 'Si tenés poco espacio, ida y vuelta por el living, o quedate parado sosteniéndola.'],
+    fig: { dur: 1.2, A: { h: [100, 40], t: [[100, 56], [100, 115]], l1: [[100, 115], [112, 158], [116, 201], [132, 203]], l2: [[100, 115], [90, 158], [82, 199], [96, 205]], a: [[100, 62], [101, 90], [102, 118]], b: [102, 130] },
+      B: { l1: [[100, 115], [90, 158], [82, 199], [96, 205]], l2: [[100, 115], [112, 158], [116, 201], [132, 203]] } } },
+  clean: { n: 'Clean a una mano', lado: 'brazo', video: 'kettlebell clean una mano tecnica', pasos: ['Pesa entre las piernas, como en el swing.', 'Con la fuerza de la cadera llevala hasta el hombro (posición de rack), bien pegada al cuerpo.', 'Que gire alrededor de la mano sin golpearte el antebrazo. Si te golpea, más lento y sin apretarla tanto.'],
+    fig: { dur: 1.8, A: { h: [140, 84], t: [[126, 94], [80, 125]], l1: [[80, 125], [97, 160], [92, 203], [110, 203]], a: [[122, 97], [108, 124], [92, 148]], b: [90, 160] },
+      B: { h: [94, 40], t: [[100, 56], [100, 115]], l1: [[100, 115], [101, 160], [100, 203], [118, 203]], a: [[100, 62], [110, 86], [108, 64]], b: [113, 58] } } },
+  estocada: { n: 'Estocada hacia atrás con pesa', lado: 'pierna', video: 'estocada hacia atras kettlebell goblet', pasos: ['Pesa al pecho, como en la sentadilla goblet.', 'Dá un paso atrás y flexioná las dos rodillas bajando hacia el piso.', 'Empujá con el pie de adelante para volver. Si cuesta, probá primero sin pesa.'],
+    fig: { dur: 2.4, A: { h: [100, 40], t: [[100, 56], [100, 115]], l1: [[100, 115], [105, 160], [108, 203], [124, 203]], l2: [[100, 115], [100, 160], [98, 203], [114, 203]], a: [[100, 62], [114, 84], [113, 72]], b: [114, 80] },
+      B: { h: [86, 70], t: [[84, 86], [82, 145]], l1: [[82, 145], [112, 150], [110, 203], [126, 203]], l2: [[82, 145], [70, 192], [42, 192], [48, 203]], a: [[84, 92], [98, 112], [97, 98]], b: [99, 104] } } },
+  pressPiso: { n: 'Press de piso a una mano', lado: 'brazo', video: 'floor press kettlebell una mano', pasos: ['Acostate boca arriba con la pesa en una mano (ayudate con las dos para subirla y bajarla).', 'Empujá hacia el techo hasta estirar el brazo.', 'Bajá hasta que el brazo toque suave el piso y repetí.'],
+    fig: { dur: 2.2, A: { h: [150, 190], t: [[135, 195], [70, 195]], l1: [[70, 195], [52, 165], [40, 200], [30, 203]], a: [[132, 193], [118, 200], [118, 172]], b: [118, 163] },
+      B: { a: [[132, 193], [132, 160], [132, 128]], b: [132, 119] } } },
+  pmrB: { n: 'Peso muerto rumano en B', lado: 'pierna', video: 'peso muerto rumano b stance kettlebell', pasos: ['Un pie un poco atrás, apoyando solo la punta: la pierna de adelante hace el trabajo.', 'Con la rodilla de adelante apenas flexionada, llevá la cadera atrás bajando la pesa hasta sentir la parte de atrás del muslo.', 'Extendé la cadera para volver.'],
+    fig: { dur: 2.4, A: { h: [100, 40], t: [[100, 56], [100, 115]], l1: [[100, 115], [103, 160], [100, 203], [118, 203]], l2: [[100, 115], [94, 160], [86, 196], [92, 204]], a: [[100, 62], [102, 90], [104, 118]], b: [106, 128] },
+      B: { h: [145, 78], t: [[132, 88], [80, 118]], l1: [[80, 118], [98, 160], [95, 203], [113, 203]], l2: [[80, 118], [74, 160], [66, 196], [72, 204]], a: [[128, 92], [127, 120], [126, 148]], b: [126, 158] } } }
+};
+function figura(id, ancho = 190) {
+  const f = EJ[id].fig, D = f.dur + 's', A = f.A, B = { ...A, ...f.B };
+  const pts = p => p.map(q => q.join(',')).join(' ');
+  const an = (attr, a, b) => `<animate attributeName="${attr}" values="${a};${b};${a}" dur="${D}" repeatCount="indefinite" calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1"/>`;
+  const poly = (k, w, col) => A[k] ? `<polyline fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" points="${pts(A[k])}">${an('points', pts(A[k]), pts(B[k]))}</polyline>` : '';
+  const pesa = A.b ? `<circle r="5" fill="none" stroke="#4a53ff" stroke-width="3" cx="${A.b[0]}" cy="${A.b[1] - 10}">${an('cx', A.b[0], B.b[0])}${an('cy', A.b[1] - 10, B.b[1] - 10)}</circle><circle r="9" fill="#4a53ff" cx="${A.b[0]}" cy="${A.b[1]}">${an('cx', A.b[0], B.b[0])}${an('cy', A.b[1], B.b[1])}</circle>` : '';
+  return `<svg viewBox="0 0 200 215" width="100%" style="max-width:${ancho}px"><line x1="10" y1="206" x2="190" y2="206" stroke="#2a2a2a" stroke-width="3"/>
+    ${f.x ? `<g fill="none" stroke="#3a3a3a" stroke-width="5" stroke-linecap="round">${f.x}</g>` : ''}
+    ${poly('l2', 7, '#777')}${poly('a2', 6, '#777')}${poly('t', 7, '#fff')}${poly('l1', 7, '#fff')}${poly('a', 6, '#fff')}
+    <circle r="12" fill="none" stroke="#fff" stroke-width="5" cx="${A.h[0]}" cy="${A.h[1]}">${an('cx', A.h[0], B.h[0])}${an('cy', A.h[1], B.h[1])}</circle>${pesa}</svg>`;
+}
+function verVideo(id) { window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(EJ[id].video), '_blank'); }
+function comoSeHace(id, ancho) {
+  return `<div class="fig">${figura(id, ancho)}</div><ol class="pasos">${EJ[id].pasos.map(p => `<li>${p}</li>`).join('')}</ol><button class="chico" style="margin-top:4px" onclick="verVideo('${id}')">Ver video de la técnica</button>`;
+}
+
+/* ================= Semana del plan: 3 sesiones, cada una pesa + trote (o bici) ================= */
+function semanaPlan() { return Math.max(1, Math.floor(diasEntre(S.perfil.inicioPlan, fechaLocal()) / 7) + 1); }
+function rangoSemanaPlan() { const d = sumarDias(S.perfil.inicioPlan, (semanaPlan() - 1) * 7); return [d, sumarDias(d, 6)]; }
+function sesionesSemana() { const [d, h] = rangoSemanaPlan(); return S.sesiones.filter(s => s.fecha >= d && s.fecha <= h); }
+function estadoSemana() { const ss = sesionesSemana(); return [1, 2, 3].map(n => ({ num: n, pesa: ss.some(s => s.num === n && s.parte === 'pesa'), cardio: ss.some(s => s.num === n && s.parte === 'cardio') })); }
+function proximaSesion() { return estadoSemana().find(e => !e.pesa || !e.cardio) || null; }
+
+/* ================= Objetivo de peso y meta de comida ================= */
+function objetivoInfo() {
+  const o = S.objetivo, dias = Math.round(o.meses * 30.4), fin = sumarDias(o.inicio, dias);
+  const total = o.kgInicio - o.kgMeta, trans = Math.min(Math.max(diasEntre(o.inicio, fechaLocal()), 0), dias);
+  return { dias, fin, total, porSemana: total / (dias / 7), porMes: total / o.meses, esperado: o.kgInicio - total * trans / dias, actual: pesoActual(), faltan: pesoActual() - o.kgMeta };
+}
+function metaComida() {
+  const p = S.perfil; if (!p.altura || !p.edad || !p.sexo) return null;
+  const kg = pesoActual(), o = objetivoInfo();
+  const bmr = 10 * kg + 6.25 * p.altura - 5 * p.edad + (p.sexo === 'H' ? 5 : -161);   // Mifflin-St Jeor
+  const base = bmr * 1.3;                                                                // vida diaria sin contar los entrenamientos
+  const deficit = o.total * 7700 / o.dias;                                               // ~7.700 kcal por kg de grasa
+  const ejercicio = 3 * (kcalMet(MET_PESA, 35) + kcalMet(6, 30)) / 7;                     // 3 sesiones por semana de pesa + trote, promediado por día
+  const piso = p.sexo === 'H' ? 1500 : 1200;
+  let meta = Math.round((base - (deficit - ejercicio)) / 50) * 50, aviso = '';
+  if (meta < piso) { meta = piso; aviso = `Para llegar en ${S.objetivo.meses} meses tendrías que comer menos de ${piso} kcal, y no conviene. La meta queda en ${piso}: vas a llegar un poco más tarde.`; }
+  return { bmr: Math.round(bmr), base: Math.round(base), deficit: Math.round(deficit), ejercicio: Math.round(ejercicio), meta, prot: Math.round(1.6 * S.objetivo.kgMeta), aviso };
+}
+
+/* ================= Vistas ================= */
+function render() {
+  $('cabecera').textContent = `Semana ${semanaPlan()} · ${pesoActual()} kg`;
+  renderHoy(); renderTrote(); renderPlan(); renderComida(); renderProg(); renderYo();
+}
+function inicioSemanaCal() { const dow = (new Date().getDay() + 6) % 7; return sumarDias(fechaLocal(), -dow); }
+function resumenSemanaCalendario() {
+  const desde = inicioSemanaCal(), tr = S.trotes.filter(t => t.fecha >= desde), se = S.sesiones.filter(s => s.fecha >= desde);
+  return { km: tr.reduce((a, t) => a + t.km, 0), kcal: tr.reduce((a, t) => a + t.kcal, 0) + se.reduce((a, s) => a + (s.kcal || 0), 0), cardios: tr.length, pesas: se.filter(s => s.parte === 'pesa').length };
+}
+const comidasDe = f => S.comidas.filter(c => c.fecha === f);
+const totalDia = f => comidasDe(f).reduce((a, c) => ({ kcal: a.kcal + c.kcal, prot: a.prot + (c.prot || 0) }), { kcal: 0, prot: 0 });
+
+function htmlSesion(num, w, est, conBotones) {
+  const letra = letraPesa(w, num), rut = rutinaPesa(letra, w), core = nucleoNHS(w, num);
+  let h = `<div class="parte" style="border:0;margin:0;padding:0"><div class="cap">Parte 1 · Pesa rusa ${S.perfil.pesa} kg${est.pesa ? '<span class="tag hecho">hecha</span>' : ''}</div>
+    <div style="font-size:19px;font-weight:700;margin:4px 0">Entrenamiento ${letra}</div>
+    <ul class="ej">${rut.map(e => `<li><span class="dosis">${fmtDosis(e)}</span>${EJ[e.id].n}<details><summary>Cómo se hace</summary>${comoSeHace(e.id, 170)}</details></li>`).join('')}</ul>`;
+  if (conBotones && !est.pesa) h += `<button class="pri" onclick="abrirPesa(${num})">Empezar pesa guiada</button><details><summary>Ya la hice sin la app</summary><button onclick="marcarPesaManual(${num})">Marcar pesa como hecha</button></details>`;
+  h += `</div><div class="parte"><div class="cap">Parte 2 · Trote o bici${est.cardio ? '<span class="tag hecho">hecha</span>' : ''}</div>
+    <div style="font-size:19px;font-weight:700;margin:4px 0">Couch to 5K · semana ${Math.min(w, 9)}, salida ${num}</div>
+    <p class="sub" style="margin:4px 0">5 min caminando, ${describirNucleo(core)}, y 5 min caminando.</p>
+    <details><summary>Si la hacés en bici</summary><p>Misma estructura y mismos minutos: ${describirNucleo(core, true)}. Los tramos fuertes, pedaleando a un ritmo en el que hablás entrecortado.</p></details>`;
+  if (conBotones && !est.cardio) h += `<div class="opciones"><button class="pri" onclick="empezarCardio('trote',${num})">Trote</button><button onclick="empezarCardio('bici',${num})">Bici</button><button onclick="empezarCardio('bici-fija',${num})">Bici fija</button></div>`;
+  return h + '</div>';
+}
+
+function renderHoy() {
+  const w = semanaPlan(), est = estadoSemana(), prox = proximaSesion(), hechas = est.filter(e => e.pesa && e.cardio).length;
+  const hoyHecha = S.sesiones.some(s => s.fecha === fechaLocal());
+  const r = resumenSemanaCalendario(), o = objetivoInfo(), m = metaComida(), td = totalDia(fechaLocal());
+  const DIAS_SEM = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const titulo = !prox ? 'Semana completa' : hoyHecha && prox.pesa === false && prox.cardio === false ? 'Hoy ya entrenaste' : `Sesión ${prox.num} de 3`;
+  let h = `<div class="card plano"><div class="sub">${DIAS_SEM[new Date().getDay()]} ${fmtFecha(fechaLocal())} · semana ${w}</div><div class="titulo">${titulo}</div></div>`;
+  if (G) h += `<div class="card"><h2>Pesa en curso</h2><button class="pri" onclick="irA('pesa')">Volver a la rutina</button></div>`;
+  if (S.activo) h += `<div class="card"><h2>${NOMBRE_ACT[S.activo.tipo]} en curso</h2><button class="pri" onclick="irA('trote')">Volver</button></div>`;
+  h += `<div class="card"><div class="stats"><div><b>${r.kcal}</b><span>kcal semana</span></div><div><b>${r.km.toFixed(1)}</b><span>km</span></div><div><b>${pesoActual()}</b><span>kg</span></div></div>
+    <div class="prog" style="margin-top:14px">${est.map(e => `<i class="${e.pesa && e.cardio ? 'ok' : e.pesa || e.cardio ? 'medio' : ''}"></i>`).join('')}</div>
+    <div class="sub">${hechas} de 3 sesiones completas</div></div>`;
+  if (!prox) h += `<div class="card"><p class="sub" style="margin:0">Hiciste las 3 sesiones de la semana ${w}. Descansá o salí a caminar. La semana que viene el plan sube.</p></div>`;
+  else {
+    if (hoyHecha && !prox.pesa && !prox.cardio) h += `<div class="card plano"><p class="sub" style="margin:0">Dejá un día de descanso antes de la próxima sesión. Abajo te queda a mano.</p></div>`;
+    h += `<div class="card">${htmlSesion(prox.num, w, prox, true)}</div>`;
+  }
+  h += `<div class="card"><h2>Comida de hoy</h2>${m
+    ? `<div class="stats"><div><b>${td.kcal}</b><span>de ${m.meta} kcal</span></div><div><b>${Math.round(td.prot)}</b><span>de ${m.prot} g prot.</span></div></div><div class="barra ${td.kcal > m.meta ? 'pasado' : ''}"><i style="width:${Math.min(100, td.kcal / m.meta * 100)}%"></i></div>`
+    : '<p class="sub" style="margin:0">Completá altura, edad y sexo en la pestaña Comida para calcular tu meta.</p>'}<button onclick="irA('comida')">Anotar comida</button></div>`;
+  h += `<div class="card"><h2>Objetivo</h2><div class="stats"><div><b>${o.faltan > 0 ? r1(o.faltan) : 0}</b><span>kg faltan</span></div><div><b>${S.objetivo.kgMeta}</b><span>kg meta</span></div><div><b>${fmtFecha(o.fin)}</b><span>fecha</span></div></div></div>`;
+  h += `<div class="card"><h2>Actividad libre</h2><p class="sub" style="margin:0">Fuera del plan, cuando quieras.</p><div class="opciones"><button onclick="empezarCardio('trote',0)">Trote</button><button onclick="empezarCardio('bici',0)">Bici</button><button onclick="empezarCardio('bici-fija',0)">Bici fija</button></div></div>`;
+  if (w > 9) h += `<div class="aviso">Terminaste los programas base (8 semanas de pesa y 9 de trote). Seguís con la última semana de cada uno. StrengthLog recomienda repetir el programa con una pesa más pesada.</div>`;
+  $('v-hoy').innerHTML = h;
+}
+function marcarPesaManual(num) { S.sesiones.push({ id: uid(), fecha: fechaLocal(), parte: 'pesa', num, letra: letraPesa(semanaPlan(), num), min: 35, kcal: kcalMet(MET_PESA, 35) }); guardar(); render(); toast('Pesa marcada como hecha'); }
+
+/* ================= Pesa guiada ================= */
+let G = null, gInt = null;
+function abrirPesa(num) { const w = semanaPlan(), letra = letraPesa(w, num); G = { num, w, letra, ejs: rutinaPesa(letra, w), ei: 0, si: 1, fase: 'previa', t0: 0, hasta: 0, ultHablado: null }; irA('pesa'); renderPesa(); }
+function duracionEstimada(g) { const series = g.ejs.reduce((a, e) => a + e.series, 0); return Math.round((series * 45 + (series - 1) * S.perfil.descanso) / 60) + 5; }
+function siguienteDe(ei, si) { const e = G.ejs[ei]; if (si < e.series) return { ei, si: si + 1 }; if (ei + 1 < G.ejs.length) return { ei: ei + 1, si: 1 }; return null; }
+function anunciarSerie() { const e = G.ejs[G.ei]; decir(`${EJ[e.id].n}. Serie ${G.si} de ${e.series}. ${repsTexto(e)}.`, true); }
+function empezarPesa() { G.t0 = Date.now(); G.fase = 'ej'; pedirWakeLock(); clearInterval(gInt); gInt = setInterval(tickPesa, 250); renderPesa(); anunciarSerie(); }
+function listoSerie() {
+  const sig = siguienteDe(G.ei, G.si);
+  if (!sig) { G.fase = 'fin'; G.tFin = Date.now(); renderPesa(); decir('Terminaste la pesa. Buen trabajo. Ahora toca el trote.', true); vibrar([300, 150, 300]); return; }
+  G.fase = 'descanso'; G.hasta = Date.now() + S.perfil.descanso * 1000; G.ultHablado = null; renderPesa();
+  const e = G.ejs[sig.ei]; decir(`Descansá ${decirTiempo(S.perfil.descanso)}. Después: ${EJ[e.id].n}, serie ${sig.si}.`, true);
+}
+function finDescanso() { const sig = siguienteDe(G.ei, G.si); G.ei = sig.ei; G.si = sig.si; G.fase = 'ej'; G.hasta = 0; vibrar([200, 100, 200]); renderPesa(); anunciarSerie(); }
+function tickPesa() {
+  if (!G) return; const tot = $('g-total'); if (tot && G.t0) tot.textContent = fmtTiempo(((G.tFin || Date.now()) - G.t0) / 1000);
+  if (G.fase !== 'descanso') return;
+  const r = Math.max(0, Math.ceil((G.hasta - Date.now()) / 1000)), el = $('g-reloj'); if (el) el.textContent = fmtTiempo(r);
+  if (r !== G.ultHablado) { G.ultHablado = r; if (r === 10) decir('10 segundos'); else if (r === 3) decir('tres'); else if (r === 2) decir('dos'); else if (r === 1) decir('uno'); }
+  if (r <= 0) finDescanso();
+}
+function sumarDescanso(s) { G.hasta += s * 1000; tickPesa(); }
+function salirPesa() { if (!confirm('¿Salir de la rutina? No se guarda.')) return; terminarPesa(); }
+function terminarPesa() { clearInterval(gInt); gInt = null; G = null; if (!S.activo) soltarWakeLock(); speechSynthesis && speechSynthesis.cancel(); irA('hoy'); render(); }
+function guardarPesa() {
+  const min = Math.max(1, Math.round((G.tFin - G.t0) / 60000)), kc = kcalMet(MET_PESA, min);
+  S.sesiones.push({ id: uid(), fecha: fechaLocal(), parte: 'pesa', num: G.num, letra: G.letra, min, kcal: kc, guiada: true }); guardar();
+  const num = G.num; clearInterval(gInt); gInt = null; G = null; render(); irA('hoy'); toast(`Pesa guardada · ~${kc} kcal`);
+}
+function cambiarDescanso(s) { S.perfil.descanso = s; guardar(); renderPesa(); }
+function renderPesa() {
+  const el = $('v-pesa'); if (!G) { el.innerHTML = ''; return; }
+  const totalSeries = G.ejs.reduce((a, e) => a + e.series, 0), hechasSeries = G.ejs.slice(0, G.ei).reduce((a, e) => a + e.series, 0) + G.si - 1;
+  const cab = `<div class="fila" style="align-items:center;margin-top:10px"><div class="cap">Entrenamiento ${G.letra} · semana ${Math.min(G.w, 8)}</div><div style="text-align:right;font-weight:700;font-variant-numeric:tabular-nums" id="g-total">${G.t0 ? fmtTiempo((Date.now() - G.t0) / 1000) : ''}</div></div>
+    <div class="barra"><i style="width:${hechasSeries / totalSeries * 100}%"></i></div>`;
+  let h = '';
+  if (G.fase === 'previa') {
+    h = `<div class="card plano"><div class="titulo">Entrenamiento ${G.letra}</div><div class="sub">${totalSeries} series · ~${duracionEstimada(G)} min con la entrada en calor · pesa ${S.perfil.pesa} kg</div></div>
+      <div class="card"><h2>La rutina</h2><table class="tabla"><tr><th>Ejercicio</th><th style="text-align:right">Series × reps</th></tr>${G.ejs.map(e => `<tr><td>${EJ[e.id].n}</td><td>${fmtDosis(e)}</td></tr>`).join('')}</table>
+      <p class="sub">Primero unos minutos de entrada en calor: sentadillas sin peso, bisagras de cadera y movimientos de brazos. Terminá cada serie sintiendo que te quedaban 2 repeticiones más con buena técnica.</p></div>
+      <div class="card"><h2>Descanso entre series</h2><div class="chips">${[60, 90, 120].map(s => `<button class="${S.perfil.descanso === s ? 'on' : ''}" onclick="cambiarDescanso(${s})">${fmtMin(s)}</button>`).join('')}</div>
+      <p class="sub">StrengthLog recomienda de 1 a 2 minutos, o más si lo necesitás. La app te avisa con voz y vibración.</p></div>
+      <button class="pri" onclick="empezarPesa()">Empezar</button><button onclick="terminarPesa()">Volver</button>`;
+  } else if (G.fase === 'ej') {
+    const e = G.ejs[G.ei], x = EJ[e.id];
+    h = cab + `<div class="cap" style="margin-top:6px">Ejercicio ${G.ei + 1} de ${G.ejs.length} · serie ${G.si} de ${e.series}</div>
+      <div class="fig">${figura(e.id, 210)}</div>
+      <div style="font-size:22px;font-weight:700">${x.n}</div>
+      <div style="display:flex;align-items:baseline;gap:10px"><span class="grande">${e.reps}</span><span class="sub">${x.metros ? 'metros' : 'repeticiones'}${x.lado ? (x.lado === 'pierna' ? ' por pierna' : ' por brazo') : ''}</span></div>
+      ${x.lado ? `<div class="sub">Hacé todas con ${x.lado === 'pierna' ? 'una pierna' : 'un brazo'} y después con ${x.lado === 'pierna' ? 'la otra' : 'el otro'}.</div>` : ''}
+      <ol class="pasos">${x.pasos.map(p => `<li>${p}</li>`).join('')}</ol>
+      <button class="chico" onclick="verVideo('${e.id}')">Ver video de la técnica</button>
+      <button class="pri" onclick="listoSerie()">Listo, serie hecha</button>
+      <button onclick="salirPesa()">Salir de la rutina</button>`;
+  } else if (G.fase === 'descanso') {
+    const sig = siguienteDe(G.ei, G.si), e = G.ejs[sig.ei];
+    h = cab + `<div class="circulo"><div class="grande" id="g-reloj">${fmtTiempo(S.perfil.descanso)}</div><div class="sub">descanso</div></div>
+      <div style="text-align:center"><div class="cap">Lo que sigue</div><div style="font-size:20px;font-weight:700;margin:4px 0">${EJ[e.id].n}</div><div class="sub">Serie ${sig.si} de ${e.series} · ${repsTexto(e)}</div></div>
+      <div class="fig" style="margin-top:12px">${figura(e.id, 140)}</div>
+      <div class="opciones"><button onclick="sumarDescanso(30)">+30 s</button><button class="pri" onclick="finDescanso()">Saltar descanso</button></div>`;
+  } else {
+    const min = Math.max(1, Math.round((G.tFin - G.t0) / 60000));
+    h = `<div class="card plano"><div class="titulo">Pesa terminada</div></div>
+      <div class="card"><div class="tres"><div><b>${min}</b><span>minutos</span></div><div><b>${totalSeries}</b><span>series</span></div><div><b>${kcalMet(MET_PESA, min)}</b><span>kcal aprox.</span></div></div></div>
+      <button class="ok" onclick="guardarPesa()">Guardar</button><button onclick="salirPesa()">Salir sin guardar</button>`;
+  }
+  el.innerHTML = h; tickPesa();
+}
+
+/* ================= Mapa del recorrido ================= */
+function dibujarRuta(el, ruta) {
+  if (!el) return;
+  const segs = (ruta || []).filter(s => s.length), pts = segs.flat();
+  if (pts.length < 2) { el.outerHTML = '<p class="sub">No hay recorrido de GPS para mostrar.</p>'; return; }
+  if (window.L) {
+    el.innerHTML = '';
+    const m = L.map(el, { zoomControl: false, attributionControl: true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19, className: 'tiles-oscuras' }).addTo(m);
+    const linea = L.polyline(segs, { color: '#4a53ff', weight: 5, opacity: .95 }).addTo(m);
+    L.circleMarker(pts[0], { radius: 7, color: '#fff', weight: 2, fillColor: '#31ce01', fillOpacity: 1 }).addTo(m);
+    L.circleMarker(pts[pts.length - 1], { radius: 7, color: '#fff', weight: 2, fillColor: '#ff4d4d', fillOpacity: 1 }).addTo(m);
+    m.fitBounds(linea.getBounds(), { padding: [24, 24] }); setTimeout(() => m.invalidateSize(), 150);
+  } else {
+    const la = pts.map(p => p[0]), lo = pts.map(p => p[1]), k = Math.cos(la[0] * Math.PI / 180);
+    const x0 = Math.min(...lo), x1 = Math.max(...lo), y0 = Math.min(...la), y1 = Math.max(...la);
+    const W = 320, H = 240, pad = 20, e2 = Math.min((W - 2 * pad) / (((x1 - x0) * k) || 1e-9), (H - 2 * pad) / ((y1 - y0) || 1e-9));
+    const P = p => `${(pad + (p[1] - x0) * k * e2).toFixed(1)},${(H - pad - (p[0] - y0) * e2).toFixed(1)}`;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%">${segs.map(s => `<polyline points="${s.map(P).join(' ')}" fill="none" stroke="#4a53ff" stroke-width="4" stroke-linejoin="round"/>`).join('')}<text x="8" y="16">Sin conexión: recorrido sin mapa de fondo</text></svg>`;
+  }
+}
+
+/* ================= Trote / bici ================= */
+let watchId = null, wakeLock = null, tickInt = null;
+const PAUSA_AUTO_MS = 2 * 60 * 1000;
+const usaGPS = a => a.tipo !== 'bici-fija';
+
+function planActivo() { const a = S.activo; return a && a.plan ? tramosNHS(a.plan.w, a.plan.r) : null; }
+function faseEn(tramos, seg) { let acc = 0; for (let i = 0; i < tramos.length; i++) { if (seg < acc + tramos[i][1]) return { i, resta: acc + tramos[i][1] - seg, tramo: tramos[i] }; acc += tramos[i][1]; } return { i: tramos.length, resta: 0, tramo: null }; }
+const totalTramos = t => t.reduce((a, x) => a + x[1], 0);
+function nombreFase(tipo, bici) { return { calor: bici ? 'PEDALEÁ SUAVE' : 'CAMINÁ', frio: bici ? 'PEDALEÁ SUAVE' : 'CAMINÁ', T: bici ? 'PEDALEÁ FUERTE' : 'CORRÉ', C: bici ? 'PEDALEÁ SUAVE' : 'CAMINÁ' }[tipo]; }
+function fraseFase(tr, bici, primero) {
+  const d = decirTiempo(tr[1]);
+  if (tr[0] === 'calor') return `Arrancamos. ${d} ${bici ? 'pedaleando suave' : 'caminando'} para entrar en calor.`;
+  if (tr[0] === 'frio') return `Listo la parte fuerte. ${d} ${bici ? 'pedaleando suave' : 'caminando'} para enfriar.`;
+  return tr[0] === 'T' ? `Ahora ${bici ? 'pedaleá fuerte' : 'corré'} ${d}.` : `Ahora ${bici ? 'pedaleá suave' : 'caminá'} ${d}.`;
+}
+
+function renderTrote() {
+  const a = S.activo; let h;
+  if (!a) { h = ''; }
+  else if (a.fin) {
+    const km = a.fin.km, kc = kcalActividad(a.tipo, km, a.fin.seg);
+    h = `<div class="card plano"><div class="titulo">Resumen · ${NOMBRE_ACT[a.tipo]}</div></div>
+      <div class="card"><div class="tres"><div><b>${fmtTiempo(a.fin.seg)}</b><span>tiempo</span></div><div><b id="km-show">${km.toFixed(2)}</b><span>km</span></div><div><b id="kc-fin">${kc}</b><span>kcal</span></div></div>
+      ${usaGPS(a) ? '<div class="mapa" id="mapa-fin"></div>' : ''}
+      <label>Distancia (km). Podés corregirla</label><input id="km-fin" type="number" step="0.01" inputmode="decimal" value="${km.toFixed(2)}" oninput="const v=+this.value||0;$('kc-fin').textContent=kcalActividad(S.activo.tipo,v,S.activo.fin.seg);$('km-show').textContent=v.toFixed(2)">
+      ${usaGPS(a) && km < 0.2 ? '<div class="aviso">El GPS casi no registró distancia. Cargá los km a mano si los sabés.</div>' : ''}
+      <button class="ok" onclick="guardarCardio()">Guardar</button><button onclick="descartarCardio()">Descartar</button></div>`;
+  } else {
+    const bici = a.tipo !== 'trote';
+    h = `<div class="fila" style="align-items:center;margin-top:12px"><div class="cap">${NOMBRE_ACT[a.tipo]}${a.plan ? ` · semana ${a.plan.w}, salida ${a.plan.r}` : ' libre'}${usaGPS(a) ? ' · GPS <span id="t-gps">...</span>' : ''}</div>
+      <div style="text-align:right"><button class="chico" onclick="alternarVoz()" id="b-voz">${S.perfil.voz ? 'Voz: sí' : 'Voz: no'}</button></div></div>
+      ${a.plan ? `<div class="fase" id="t-fase"><b id="t-fase-n">...</b><span id="t-fase-r"></span></div>` : ''}
+      <div class="circulo ${a.plan ? 'chico' : ''} ${a.pausado ? 'pausa' : ''}"><div class="grande" id="t-tiempo">0:00</div><div class="sub">tiempo</div></div>
+      <div class="tres"><div><b id="t-km">0.00</b><span>km</span></div><div><b id="t-ritmo">--</b><span>${bici ? 'km/h' : 'ritmo'}</span></div><div><b id="t-kcal">0</b><span>kcal</span></div></div>
+      <div class="sub" id="t-estado" style="text-align:center;margin-top:12px;min-height:20px">${a.pausaAuto ? 'Pausa automática: estuviste quieto 2 minutos. Tocá Reanudar para seguir.' : ''}</div>
+      <div class="redondos"><button class="${a.pausado ? 'pri' : ''}" onclick="alternarPausa()">${a.pausado ? 'Reanudar' : 'Pausa'}</button><button class="fin" onclick="finalizarCardio()">Fin</button></div>
+      <p class="sub" style="text-align:center;margin-top:16px">${usaGPS(a) ? 'Si te quedás quieto 2 minutos, se pausa sola. ' : ''}${S.perfil.voz ? `Te aviso con voz cada ${decirDist(bici ? S.perfil.avisoCada * 2 : S.perfil.avisoCada)}.` : ''}</p>`;
+  }
+  $('v-trote').innerHTML = h;
+  if (a && a.fin && $('v-trote').classList.contains('on') && usaGPS(a)) dibujarRuta($('mapa-fin'), a.ruta);
+  if (a && !a.fin) tick();
+}
+function alternarVoz() { S.perfil.voz = !S.perfil.voz; guardar(); if (!S.perfil.voz) speechSynthesis.cancel(); renderTrote(); }
+function segundosTrote() { const a = S.activo; return (a.acum + (a.pausado ? 0 : Date.now() - a.seg)) / 1000; }
+
+function tick() {
+  const a = S.activo; if (!a || a.fin) return;
+  const seg = segundosTrote(), km = a.dist / 1000, bici = a.tipo !== 'trote';
+  if ($('t-tiempo')) {
+    $('t-tiempo').textContent = fmtTiempo(seg); $('t-km').textContent = km.toFixed(2);
+    $('t-ritmo').textContent = bici ? (seg > 0 && km > 0.05 ? r1(km / (seg / 3600)) : '--') : fmtRitmo(seg, km);
+    $('t-kcal').textContent = kcalActividad(a.tipo, km, seg);
+    if ($('t-gps')) $('t-gps').textContent = a.precision ? a.precision + ' m' : '...';
+  }
+  /* Tramos del plan (correr / caminar) con voz y vibración */
+  const tr = planActivo();
+  if (tr && !a.pausado) {
+    const f = faseEn(tr, seg);
+    if (f.i !== a.faseIdx) {
+      const primero = a.faseIdx == null; a.faseIdx = f.i; a.aviso30 = false; guardar();
+      if (f.tramo) { decir(fraseFase(f.tramo, bici, primero), true); vibrar(f.tramo[0] === 'T' ? [400, 150, 400] : [250]); }
+      else { decir('Terminaste la sesión de hoy. Muy bien. Tocá Fin para guardar.', true); vibrar([300, 150, 300, 150, 300]); }
+    } else if (f.tramo && !a.aviso30 && f.resta <= 30 && f.tramo[1] >= 90 && f.i < tr.length - 1) {
+      a.aviso30 = true; const sig = tr[f.i + 1]; decir(`30 segundos y ${sig[0] === 'T' ? (bici ? 'pedaleás fuerte' : 'corrés') : sig[0] === 'frio' ? 'enfriás' : (bici ? 'aflojás' : 'caminás')}.`);
+    }
+  }
+  if (tr && $('t-fase-n')) {
+    const f = faseEn(tr, seg), el = $('t-fase');
+    if (f.tramo) { $('t-fase-n').textContent = nombreFase(f.tramo[0], bici); $('t-fase-r').textContent = `${fmtTiempo(f.resta)} · tramo ${f.i + 1} de ${tr.length} · quedan ${fmtTiempo(totalTramos(tr) - seg)}`; el.className = 'fase' + (f.tramo[0] === 'T' ? ' T' : ''); }
+    else { $('t-fase-n').textContent = 'TERMINASTE'; $('t-fase-r').textContent = 'Tocá Fin para guardar'; el.className = 'fase'; }
+  }
+  /* Aviso por voz cada X metros: distancia, tiempo, ritmo y lo que falta */
+  const cada = bici ? S.perfil.avisoCada * 2 : S.perfil.avisoCada;
+  if (usaGPS(a) && a.dist >= (a.proxAviso || cada)) {
+    a.proxAviso = (Math.floor(a.dist / cada) + 1) * cada; guardar();
+    let t = `${decirDist(Math.floor(a.dist / cada) * cada)}. Tiempo ${decirTiempo(seg)}. ${bici ? `Velocidad ${Math.round(km / (seg / 3600))} kilómetros por hora` : decirRitmo(seg, km)}.`;
+    if (tr) { const resta = totalTramos(tr) - seg; if (resta > 30) t += ` Faltan ${decirTiempo(resta)}.`; }
+    decir(t);
+  }
+  /* Pausa automática: si el GPS anda y no te moviste más de 15 m en 2 minutos */
+  if (!a.pausado && a.ancla && Date.now() - a.ultMov > PAUSA_AUTO_MS) pausarCardio(true);
+}
+
+function arrancarSensores() {
+  const a = S.activo;
+  if (usaGPS(a) && watchId === null && 'geolocation' in navigator) watchId = navigator.geolocation.watchPosition(onPos, onPosError, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+  if (!tickInt) tickInt = setInterval(tick, 1000);
+  pedirWakeLock();
+}
+function pararSensores() { if (watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; clearInterval(tickInt); tickInt = null; if (!G) soltarWakeLock(); }
+async function pedirWakeLock() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch (e) {} }
+function soltarWakeLock() { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
+document.addEventListener('visibilitychange', () => { const a = S.activo; if (document.visibilityState === 'visible' && ((a && !a.fin && !a.pausado) || G)) pedirWakeLock(); });
+
+const r5 = x => Math.round(x * 1e5) / 1e5;
+function onPos(p) {
+  const a = S.activo; if (!a || a.fin || a.pausado) return;
+  const { latitude: la, longitude: lo, accuracy: ac } = p.coords;
+  a.precision = Math.round(ac);
+  const est = $('t-estado'); if (est) est.textContent = ac > 30 ? 'Esperando mejor señal de GPS...' : '';
+  if (ac > 30) return;                                                    // punto poco preciso: se ignora
+  const pt = { la, lo, t: p.timestamp };
+  if (!a.ancla || haversine(a.ancla, pt) > 15) { a.ancla = pt; a.ultMov = Date.now(); }   // te moviste de verdad
+  if (!a.ult) { a.ult = pt; a.ruta.push([[r5(la), r5(lo)]]); guardar(); return; }        // arranca un tramo nuevo del mapa
+  const d = haversine(a.ult, pt), dt = (pt.t - a.ult.t) / 1000, vmax = a.tipo === 'trote' ? 7 : 20;
+  if (d < 4) return;                                                      // ruido estando casi quieto
+  if (dt > 0 && d / dt > vmax) { a.ult = pt; guardar(); return; }         // salto imposible
+  a.dist += d; a.ult = pt;
+  const tramo = a.ruta[a.ruta.length - 1], u = tramo[tramo.length - 1];
+  if (haversine({ la: u[0], lo: u[1] }, pt) >= 10) tramo.push([r5(la), r5(lo)]);
+  guardar();
+}
+function onPosError(e) { const est = $('t-estado'); if (est) est.textContent = e.code === 1 ? 'No diste permiso de ubicación: el tiempo se cuenta igual y al final cargás los km a mano.' : 'Buscando GPS...'; }
+
+function empezarCardio(tipo, num) {
+  if (S.activo) { irA('trote'); return; }
+  const n = Date.now(), w = Math.min(semanaPlan(), 9);
+  S.activo = { tipo, inicio: n, acum: 0, seg: n, pausado: false, dist: 0, ult: null, precision: null, ruta: [], ancla: null, ultMov: n, plan: num ? { w, r: num, num } : null, faseIdx: null };
+  guardar(); arrancarSensores(); irA('trote'); renderTrote();
+  if (!num) decir(`Arrancamos. ${NOMBRE_ACT[tipo]} libre.`, true);
+}
+function pausarCardio(auto) {
+  const a = S.activo, n = Date.now();
+  a.acum += (auto ? Math.max(a.ultMov, a.seg) : n) - a.seg;    // en la pausa automática no cuento los 2 minutos quieto
+  a.pausado = true; a.pausaAuto = !!auto; a.ult = null; a.ancla = null; guardar(); pararSensores(); renderTrote();
+  if (auto) { vibrar([300, 150, 300]); decir('Pausa automática.', true); toast('Pausa automática: estuviste quieto 2 minutos'); } else decir('Pausa.', true);
+}
+function reanudarCardio() { const a = S.activo, n = Date.now(); a.seg = n; a.ultMov = n; a.pausado = false; a.pausaAuto = false; guardar(); arrancarSensores(); renderTrote(); decir('Seguimos.', true); }
+function alternarPausa() { S.activo.pausado ? reanudarCardio() : pausarCardio(false); }
+function finalizarCardio() {
+  if (!confirm('¿Terminar la actividad?')) return;
+  const seg = segundosTrote(); pararSensores(); speechSynthesis && speechSynthesis.cancel();
+  S.activo.fin = { seg: Math.round(seg), km: S.activo.dist / 1000 }; guardar(); renderTrote();
+}
+function guardarCardio() {
+  const a = S.activo, km = Math.max(0, +$('km-fin').value || 0), kc = kcalActividad(a.tipo, km, a.fin.seg);
+  S.trotes.push({ id: uid(), tipo: a.tipo, fecha: fechaLocal(new Date(a.inicio)), seg: a.fin.seg, km, kcal: kc, ruta: a.ruta || [], plan: a.plan });
+  if (a.plan) S.sesiones.push({ id: uid(), fecha: fechaLocal(), parte: 'cardio', num: a.plan.num, tipo: a.tipo, min: Math.round(a.fin.seg / 60), kcal: 0 });
+  S.activo = null; guardar(); render(); irA('hoy'); toast(`${NOMBRE_ACT[a.tipo]} guardado · ${kc} kcal`);
+}
+function descartarCardio() { if (confirm('¿Descartar esta actividad? No se guarda.')) { S.activo = null; guardar(); render(); irA('hoy'); } }
+
+/* ================= Plan ================= */
+function renderPlan() {
+  const w = semanaPlan(), est = estadoSemana(), o = objetivoInfo(), m = metaComida(), ob = S.objetivo;
+  let h = `<div class="card plano"><div class="titulo">Bajar ${r1(o.total)} kg en ${ob.meses} meses</div><div class="sub">De ${ob.kgInicio} a ${ob.kgMeta} kg · del ${fmtFecha(ob.inicio)} al ${fmtFecha(o.fin)}</div></div>
+  <div class="card"><h2>El ritmo</h2><div class="stats"><div><b>${o.porSemana.toFixed(2)}</b><span>kg por semana</span></div><div><b>${r1(o.porMes)}</b><span>kg por mes</span></div></div>
+    <p class="sub">${o.porSemana > 1 ? 'Es un ritmo muy exigente: más de 1 kg por semana cuesta sostenerlo. Conviene darle más meses.' : 'Es un ritmo exigente pero sano: lo recomendable es bajar entre 0,5 y 1 kg por semana.'} Al principio vas a bajar más rápido (se va agua) y después se estabiliza: no te asustes si alguna semana no baja.</p></div>
+  <div class="card"><h2>Las 3 patas</h2><ul class="ej">
+    <li><b>Comida</b><span class="dosis">${m ? m.meta + ' kcal/día' : 'completá tus datos'}</span><div class="sub">Es lo que más pesa. Proteína en cada comida${m ? ` (${m.prot} g por día)` : ''}, verduras en la mitad del plato, y cuidado con las bebidas con azúcar y el alcohol.</div></li>
+    <li><b>Entrenamiento</b><span class="dosis">3 días</span><div class="sub">Cada día, pesa rusa y después trote o bici. Un día de descanso entre sesiones.</div></li>
+    <li><b>Moverte en el día</b><span class="dosis">8.000 pasos</span><div class="sub">Caminar suma mucho y casi no cansa. Usá el contador de pasos del celular.</div></li></ul></div>
+  <div class="card"><h2>Hitos mes a mes</h2><table class="tabla">${Array.from({ length: ob.meses }, (_, i) => {
+      const f = sumarDias(ob.inicio, Math.round((i + 1) * 30.4)), kg = r1(ob.kgInicio - o.porMes * (i + 1));
+      const real = S.pesos.filter(p => p.fecha <= f).slice(-1)[0], llego = real && f <= fechaLocal();
+      return `<tr><td>Mes ${i + 1} · ${fmtFecha(f)}</td><td><b>${kg} kg</b>${llego ? ` <span class="${real.kg <= kg ? 'bien' : 'mal-t'}">(${real.kg})</span>` : ''}</td></tr>`;
+    }).join('')}</table></div>
+  <div class="card plano"><h2 style="margin:10px 0 0">Esta semana · ${w}</h2><p class="sub">3 sesiones. Cada una: pesa rusa (StrengthLog) y después trote o bici (Couch to 5K).</p></div>`;
+  const px = proximaSesion();
+  for (const e of est) h += `<div class="card"><details ${px && e.num === px.num ? 'open' : ''}><summary style="font-size:17px;color:var(--txt)"><b>Sesión ${e.num}</b>${e.pesa && e.cardio ? '<span class="tag hecho">completa</span>' : e.pesa || e.cardio ? '<span class="tag">a medias</span>' : ''}</summary><div style="margin-top:12px">${htmlSesion(e.num, w, e, true)}</div></details></div>`;
+  const kbw = Math.min(w, 8), nw = Math.min(w, 9);
+  h += `<div class="card"><h2>Programa completo de pesa</h2><p class="sub">StrengthLog Beginner Kettlebell Program: 8 semanas, A y B alternados (semanas impares A-B-A, pares B-A-B).</p>
+    ${['A', 'B'].map(L => `<div class="cap" style="margin-top:12px">Entrenamiento ${L}</div><div style="overflow-x:auto"><table class="tabla" style="font-size:12px"><tr><th>Sem</th>${KB[L].ej.map(id => `<th>${EJ[id].n.split(' ')[0]}</th>`).join('')}</tr>
+      ${KB[L].sem.map((s, i) => `<tr class="${i + 1 === kbw ? 'actual' : ''}"><td>${i + 1}</td>${s.map((x, j) => `<td style="text-align:left">${x[0]}×${x[1]}${EJ[KB[L].ej[j]].metros ? 'm' : ''}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')}
+    <p class="sub">Fuente: <a href="https://www.strengthlog.com/single-kettlebell-workout-plan/" target="_blank">strengthlog.com</a></p></div>
+  <div class="card"><h2>Programa completo de trote</h2><p class="sub">NHS Couch to 5K: 9 semanas, 3 salidas por semana. Cada salida empieza y termina con 5 min caminando. Si una semana te cuesta, repetila.</p>
+    <table class="tabla" style="font-size:13px">${Object.keys(NHS).map(k => NHS[k].map((c, i) => `<tr class="${+k === nw ? 'actual' : ''}"><td>Sem ${k}${NHS[k].length > 1 ? ` · salida ${i + 1}` : ''}</td><td style="text-align:left">${describirNucleo(c)}</td></tr>`).join('')).join('')}</table>
+    <p class="sub">Fuente: <a href="https://www.nhs.uk/better-health/get-active/get-running-with-couch-to-5k/couch-to-5k-running-plan/" target="_blank">nhs.uk</a>. Lo de hacerla en bici con la misma estructura es una adaptación de la app, no del NHS.</p></div>
+  <p class="sub" style="padding:0 4px">Las calorías son estimaciones. Antes de arrancar un cambio grande de peso conviene un chequeo con tu médico o nutricionista.</p>`;
+  $('v-plan').innerHTML = h;
+}
+
+/* ================= Comida ================= */
+const ALIMENTOS = [
+  ['Huevo (1 unidad)', 75, 6], ['Pan francés (1 mignon, 50 g)', 135, 4], ['Pan integral (1 rebanada)', 70, 3], ['Medialuna (1)', 150, 3],
+  ['Queso untable light (1 cda)', 35, 2], ['Leche descremada (1 taza)', 70, 6], ['Yogur descremado (1 pote)', 90, 7], ['Banana (1 mediana)', 105, 1],
+  ['Manzana (1)', 80, 0], ['Pechuga de pollo (150 g cocida)', 250, 46], ['Bife magro (150 g cocido)', 300, 40], ['Merluza (150 g)', 140, 28],
+  ['Atún al natural (1 lata)', 110, 25], ['Arroz cocido (1 taza)', 205, 4], ['Fideos cocidos (1 plato)', 300, 11], ['Papa hervida (1 mediana)', 130, 3],
+  ['Ensalada mixta (sin aceite)', 50, 2], ['Aceite (1 cda)', 120, 0], ['Milanesa de carne al horno (1)', 300, 25], ['Empanada de carne al horno (1)', 280, 10],
+  ['Pizza muzzarella (1 porción)', 270, 11], ['Asado de tira (200 g)', 600, 45], ['Alfajor simple (1)', 230, 3], ['Gaseosa común (1 vaso)', 105, 0],
+  ['Cerveza (1 lata de 473 ml)', 200, 2], ['Mate o café sin azúcar', 0, 0]
+];
+const MOMENTOS = ['Desayuno', 'Almuerzo', 'Merienda', 'Cena', 'Colación'];
+function momentoPorHora() { const h = new Date().getHours(); return h < 11 ? 'Desayuno' : h < 15 ? 'Almuerzo' : h < 19 ? 'Merienda' : 'Cena'; }
+function renderComida() {
+  const p = S.perfil, m = metaComida(), hoy = fechaLocal(), td = totalDia(hoy);
+  const quem = S.trotes.filter(t => t.fecha === hoy).reduce((a, t) => a + t.kcal, 0) + S.sesiones.filter(s => s.fecha === hoy).reduce((a, s) => a + (s.kcal || 0), 0);
+  let h = `<div class="card plano"><div class="titulo">Comida</div></div>`;
+  if (!m) {
+    h += `<div class="card"><h2>Tus datos</h2><p class="sub">Con esto calculo cuántas calorías por día te tocan para bajar ${r1(objetivoInfo().total)} kg en ${S.objetivo.meses} meses.</p>
+      <div class="fila"><div><label>Altura (cm)</label><input id="c-alt" type="number" inputmode="numeric" value="${p.altura || ''}"></div><div><label>Edad</label><input id="c-edad" type="number" inputmode="numeric" value="${p.edad || ''}"></div></div>
+      <label>Sexo (para la fórmula)</label><select id="c-sexo"><option value="">Elegí</option><option value="H" ${p.sexo === 'H' ? 'selected' : ''}>Hombre</option><option value="M" ${p.sexo === 'M' ? 'selected' : ''}>Mujer</option></select>
+      <button class="pri" onclick="guardarDatosComida()">Calcular mi meta</button></div>`;
+  } else {
+    const resta = m.meta - td.kcal;
+    h += `<div class="card"><h2>Hoy</h2><div class="stats"><div><b>${td.kcal}</b><span>comidas</span></div><div><b class="${resta < 0 ? 'mal-t' : ''}">${Math.abs(resta)}</b><span>${resta < 0 ? 'te pasaste' : 'te quedan'}</span></div><div><b>${m.meta}</b><span>meta kcal</span></div></div>
+      <div class="barra ${td.kcal > m.meta ? 'pasado' : ''}"><i style="width:${Math.min(100, td.kcal / m.meta * 100)}%"></i></div>
+      <div class="sub">Proteína: ${Math.round(td.prot)} de ${m.prot} g</div><div class="barra"><i style="width:${Math.min(100, td.prot / m.prot * 100)}%;background:var(--ok)"></i></div>
+      ${quem ? `<p class="sub">Hoy quemaste ~${quem} kcal entrenando. Ya están contadas en tu meta: no hace falta comer de más por eso.</p>` : ''}
+      ${m.aviso ? `<div class="aviso">${m.aviso}</div>` : ''}
+      <details><summary>Cómo se calcula la meta</summary><p>Tu cuerpo gasta unas ${m.bmr} kcal en reposo y unas ${m.base} con tu vida diaria. Para bajar ${r1(S.objetivo.kgInicio - S.objetivo.kgMeta)} kg en ${S.objetivo.meses} meses hace falta un déficit de unas ${m.deficit} kcal por día. Los entrenamientos aportan en promedio ${m.ejercicio}, y el resto sale de la comida: ${m.base} − ${m.deficit - m.ejercicio} ≈ ${m.meta} kcal. Se recalcula sola a medida que bajás de peso. <a href="#" onclick="S.perfil.altura=null;guardar();render();return false">Cambiar mis datos</a></p></details></div>`;
+  }
+  const frec = [...new Map([...S.comidas].reverse().map(c => [c.desc, c])).values()].slice(0, 8);
+  h += `<div class="card"><h2>Anotar</h2>
+    <select id="c-mom">${MOMENTOS.map(x => `<option ${x === momentoPorHora() ? 'selected' : ''}>${x}</option>`).join('')}</select>
+    <label>Qué comiste</label><input id="c-desc" placeholder="Ensalada con pollo">
+    <div class="fila"><div><label>Calorías</label><input id="c-kcal" type="number" inputmode="numeric"></div><div><label>Proteína (g)</label><input id="c-prot" type="number" inputmode="numeric"></div></div>
+    <button class="pri" onclick="agregarComida()">Agregar</button>
+    ${frec.length ? `<label>Repetir algo de antes</label><div class="chips">${frec.map(c => `<button onclick="llenarComida(${S.comidas.indexOf(c)})">${esc(c.desc)}</button>`).join('')}</div>` : ''}
+    <details style="margin-top:12px"><summary>Tabla de referencia (tocá uno para cargarlo)</summary><table class="tabla">${ALIMENTOS.map((a, i) => `<tr class="clic" onclick="llenarAlimento(${i})"><td>${a[0]}</td><td>${a[1]} kcal · ${a[2]} g</td></tr>`).join('')}</table><p class="sub">Valores aproximados por porción. Si comés el doble, multiplicá.</p></details></div>`;
+  const lista = comidasDe(hoy);
+  h += `<div class="card"><h2>Lo de hoy</h2>${lista.length ? MOMENTOS.filter(mo => lista.some(c => c.momento === mo)).map(mo =>
+      `<div class="sub" style="margin-top:8px;font-weight:700">${mo}</div>` + lista.filter(c => c.momento === mo).map(c => `<div class="item"><div>${esc(c.desc)}<div class="sub">${c.kcal} kcal${c.prot ? ' · ' + c.prot + ' g prot.' : ''}</div></div><button class="chico" onclick="borrar('comidas','${c.id}')">Borrar</button></div>`).join('')).join('')
+    : '<p class="sub" style="margin:0">Todavía no anotaste nada hoy.</p>'}</div>`;
+  if (m) h += `<div class="card"><h2>Últimos 7 días</h2>${graficoComida7(m.meta)}</div>`;
+  h += `<div class="card"><h2>Consejos</h2><ul class="ej">
+    <li>Las primeras semanas pesá las porciones: casi todos calculamos de menos.</li>
+    <li>Proteína en cada comida (carne, pollo, pescado, huevo, lácteos): da saciedad y cuida el músculo.</li>
+    <li>La mitad del plato, verduras. Un cuarto proteína y un cuarto harinas o arroz.</li>
+    <li>El aceite suma rápido: medilo con cuchara.</li>
+    <li>Gaseosas, jugos y alcohol tienen muchas calorías y no llenan. Mejor agua, soda o mate.</li>
+    <li>Un día de más no arruina nada. Lo que cuenta es el promedio de la semana.</li></ul></div>`;
+  $('v-comida').innerHTML = h;
+}
+function graficoComida7(meta) {
+  const dias = Array.from({ length: 7 }, (_, i) => sumarDias(fechaLocal(), i - 6)), vals = dias.map(d => totalDia(d).kcal);
+  const W = 320, H = 150, m = 22, max = Math.max(meta * 1.3, ...vals), bw = (W - 2 * m) / 7, Y = v => H - m - v * (H - 2 * m) / max;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${vals.map((v, i) => `<rect x="${m + i * bw + 5}" y="${Y(v)}" width="${bw - 10}" height="${H - m - Y(v)}" rx="5" fill="${v > meta ? '#ff4d4d' : '#4a53ff'}"/><text x="${m + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${fmtFecha(dias[i]).slice(0, 2)}</text>`).join('')}
+    <line x1="${m}" x2="${W - m}" y1="${Y(meta)}" y2="${Y(meta)}" stroke="#fff" stroke-dasharray="4 4"/><text x="${W - m}" y="${Y(meta) - 4}" text-anchor="end">meta ${meta}</text></svg>`;
+}
+function guardarDatosComida() {
+  const alt = +$('c-alt').value, edad = +$('c-edad').value, sexo = $('c-sexo').value;
+  if (!(alt > 120 && alt < 230) || !(edad > 14 && edad < 100) || !sexo) { toast('Completá altura, edad y sexo'); return; }
+  Object.assign(S.perfil, { altura: alt, edad, sexo }); guardar(); render(); toast('Meta calculada');
+}
+function llenarComida(i) { const c = S.comidas[i]; $('c-desc').value = c.desc; $('c-kcal').value = c.kcal; $('c-prot').value = c.prot || ''; }
+function llenarAlimento(i) { const a = ALIMENTOS[i]; $('c-desc').value = a[0]; $('c-kcal').value = a[1]; $('c-prot').value = a[2]; $('c-desc').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+function agregarComida() {
+  const desc = $('c-desc').value.trim(), kcal = Math.round(+$('c-kcal').value), prot = Math.round(+$('c-prot').value || 0);
+  if (!desc || $('c-kcal').value === '' || !(kcal >= 0)) { toast('Poné qué comiste y las calorías'); return; }
+  S.comidas.push({ id: uid(), fecha: fechaLocal(), momento: $('c-mom').value, desc, kcal, prot }); guardar(); render(); toast('Anotado');
+}
+
+/* ================= Progreso ================= */
+function graficoPeso() {
+  const o = S.objetivo, oi = objetivoInfo(), p = S.pesos;
+  const f0 = [o.inicio, ...p.map(x => x.fecha)].sort()[0], f1 = [oi.fin, ...p.map(x => x.fecha)].sort().slice(-1)[0], span = Math.max(1, diasEntre(f0, f1));
+  const ks = [o.kgInicio, o.kgMeta, ...p.map(x => x.kg)], min = Math.floor(Math.min(...ks) - 1), max = Math.ceil(Math.max(...ks) + 1);
+  const W = 320, H = 170, m = 26, X = f => m + diasEntre(f0, f) * (W - 2 * m) / span, Y = v => H - m - (v - min) * (H - 2 * m) / (max - min);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">
+    <line x1="${X(o.inicio)}" y1="${Y(o.kgInicio)}" x2="${X(oi.fin)}" y2="${Y(o.kgMeta)}" stroke="#666" stroke-width="2" stroke-dasharray="5 5"/>
+    ${p.length > 1 ? `<polyline points="${p.map(x => `${X(x.fecha).toFixed(1)},${Y(x.kg).toFixed(1)}`).join(' ')}" fill="none" stroke="#4a53ff" stroke-width="3" stroke-linejoin="round"/>` : ''}
+    ${p.map(x => `<circle cx="${X(x.fecha)}" cy="${Y(x.kg)}" r="3.5" fill="#4a53ff"/>`).join('')}
+    <text x="${m}" y="${H - 6}">${fmtFecha(f0)}</text><text x="${W - m}" y="${H - 6}" text-anchor="end">${fmtFecha(f1)}</text>
+    <text x="2" y="${Y(max) + 10}">${max}</text><text x="2" y="${Y(min)}">${min}</text>
+    <text x="${X(oi.fin) - 4}" y="${Y(o.kgMeta) - 6}" text-anchor="end">meta ${o.kgMeta}</text></svg>
+    <div class="sub"><span style="color:#4a53ff">━</span> tu peso &nbsp; <span style="color:#888">┅</span> lo previsto por el plan</div>`;
+}
+function graficoKm() {
+  const ini = inicioSemanaCal(), s = Array.from({ length: 8 }, (_, i) => { const d = sumarDias(ini, (i - 7) * 7), h = sumarDias(d, 6), tr = S.trotes.filter(t => t.fecha >= d && t.fecha <= h);
+    return { d, tro: tr.filter(t => t.tipo !== 'bici' && t.tipo !== 'bici-fija').reduce((a, t) => a + t.km, 0), bic: tr.filter(t => t.tipo === 'bici' || t.tipo === 'bici-fija').reduce((a, t) => a + t.km, 0) }; });
+  const W = 320, H = 150, m = 22, max = Math.max(5, ...s.map(x => x.tro + x.bic)), bw = (W - 2 * m) / 8, Y = v => H - m - v * (H - 2 * m) / max;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${s.map((x, i) => { const xx = m + i * bw + 5, t = x.tro + x.bic;
+      return `<rect x="${xx}" y="${Y(x.tro)}" width="${bw - 10}" height="${H - m - Y(x.tro)}" rx="4" fill="#4a53ff"/><rect x="${xx}" y="${Y(t)}" width="${bw - 10}" height="${Y(x.tro) - Y(t)}" rx="4" fill="#31ce01"/>${t ? `<text x="${xx + (bw - 10) / 2}" y="${Y(t) - 4}" text-anchor="middle">${t.toFixed(1)}</text>` : ''}<text x="${xx + (bw - 10) / 2}" y="${H - 6}" text-anchor="middle">${fmtFecha(x.d)}</text>`; }).join('')}</svg>
+    <div class="sub"><span style="color:#4a53ff">■</span> trote &nbsp; <span style="color:#31ce01">■</span> bici</div>`;
+}
+function graficoRitmo() {
+  const t = S.trotes.filter(x => (x.tipo || 'trote') === 'trote' && x.km >= 0.5).slice(-12); if (t.length < 2) return '<p class="sub" style="margin:0">Con dos trotes o más aparece cómo evoluciona tu ritmo.</p>';
+  const r = t.map(x => x.seg / x.km / 60), W = 320, H = 150, m = 26, min = Math.floor(Math.min(...r)), max = Math.max(Math.ceil(Math.max(...r)), min + 1);
+  const X = i => m + i * (W - 2 * m) / (t.length - 1), Y = v => m + (v - min) * (H - 2 * m) / (max - min);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%"><polyline points="${r.map((v, i) => `${X(i)},${Y(v)}`).join(' ')}" fill="none" stroke="#31ce01" stroke-width="3"/>${r.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="3.5" fill="#31ce01"/>`).join('')}
+    <text x="2" y="${m + 4}">${min}:00</text><text x="2" y="${H - m + 4}">${max}:00</text><text x="${m}" y="${H - 4}">${fmtFecha(t[0].fecha)}</text><text x="${W - m}" y="${H - 4}" text-anchor="end">${fmtFecha(t[t.length - 1].fecha)}</text></svg>
+    <div class="sub">Minutos por km en los trotes. Más arriba = más rápido.</div>`;
+}
+function renderProg() {
+  const o = objetivoInfo(), dif = o.actual - o.esperado, r = resumenSemanaCalendario(), tot = S.trotes.reduce((a, t) => a + t.km, 0);
+  let h = `<div class="card plano"><div class="titulo">Progreso</div></div>
+    <div class="card"><h2>Peso</h2><div class="stats"><div><b>${o.actual}</b><span>kg hoy</span></div><div><b>${r1(S.objetivo.kgInicio - o.actual)}</b><span>kg bajados</span></div><div><b>${r1(o.esperado)}</b><span>previsto hoy</span></div></div>
+      <p class="sub">${Math.abs(dif) < 0.3 ? 'Vas justo con el plan.' : dif < 0 ? `<span class="bien">Vas ${r1(-dif)} kg adelantado</span> respecto del plan.` : `<span class="mal-t">Vas ${r1(dif)} kg atrasado</span> respecto del plan. Revisá la comida de la semana.`}</p>
+      ${graficoPeso()}
+      <label>Peso de hoy (kg)</label><div class="fila"><input id="peso-in" type="number" step="0.1" inputmode="decimal" placeholder="${o.actual}"><button class="pri" style="margin:0" onclick="guardarPeso()">Guardar</button></div>
+      <p class="sub">Pesate una vez por semana, el mismo día, en ayunas.</p></div>
+    <div class="card"><h2>Esta semana</h2><div class="grid"><div class="dato"><b>${r.pesas}</b><span>sesiones de pesa</span></div><div class="dato"><b>${r.cardios}</b><span>trotes o bici</span></div><div class="dato"><b>${r.km.toFixed(1)}</b><span>km</span></div><div class="dato"><b>${r.kcal}</b><span>kcal entrenando</span></div></div></div>
+    <div class="card"><h2>Km por semana</h2>${graficoKm()}<div class="sub">Total: ${tot.toFixed(1)} km en ${S.trotes.length} salidas.</div></div>
+    <div class="card"><h2>Ritmo</h2>${graficoRitmo()}</div>`;
+  h += '<div class="card"><h2>Trotes y bici</h2>' + (S.trotes.length ? [...S.trotes].reverse().map(t => { const bici = t.tipo === 'bici' || t.tipo === 'bici-fija';
+    return `<div class="item"><div>${fmtFecha(t.fecha)} · ${NOMBRE_ACT[t.tipo || 'trote']} · <b>${t.km.toFixed(2)} km</b> · ${fmtTiempo(t.seg)}<div class="sub">${bici ? (t.km > 0 ? r1(t.km / (t.seg / 3600)) + ' km/h' : '') : fmtRitmo(t.seg, t.km) + ' min/km'} · ${t.kcal} kcal${t.plan ? ` · plan sem ${t.plan.w}` : ''}</div></div><div style="display:flex;gap:6px">${t.ruta && t.ruta.flat().length > 1 ? `<button class="chico" onclick="verMapa('${t.id}')">Mapa</button>` : ''}<button class="chico" onclick="borrar('trotes','${t.id}')">Borrar</button></div></div><div id="m-${t.id}"></div>`; }).join('') : '<p class="sub" style="margin:0">Todavía no hay salidas.</p>') + '</div>';
+  h += '<div class="card"><h2>Sesiones de pesa</h2>' + (S.sesiones.filter(s => s.parte === 'pesa').length ? [...S.sesiones].filter(s => s.parte === 'pesa').reverse().map(s =>
+    `<div class="item"><div>${fmtFecha(s.fecha)} · Entrenamiento ${s.letra}<div class="sub">${s.min} min · ${s.kcal} kcal${s.guiada ? ' · guiada' : ''}</div></div><button class="chico" onclick="borrar('sesiones','${s.id}')">Borrar</button></div>`).join('') : '<p class="sub" style="margin:0">Todavía no hay sesiones.</p>') + '</div>';
+  $('v-prog').innerHTML = h;
+}
+function verMapa(id) { const cont = $('m-' + id); if (cont.innerHTML) { cont.innerHTML = ''; return; } cont.innerHTML = '<div class="mapa"></div>'; dibujarRuta(cont.firstChild, S.trotes.find(t => t.id === id).ruta); }
+function borrar(lista, id) { if (confirm('¿Borrar este registro?')) { S[lista] = S[lista].filter(x => x.id !== id); guardar(); render(); } }
+function guardarPeso() {
+  const kg = +$('peso-in').value; if (!kg || kg < 30 || kg > 300) { toast('Cargá un peso válido'); return; }
+  const f = fechaLocal(); S.pesos = S.pesos.filter(p => p.fecha !== f); S.pesos.push({ fecha: f, kg });
+  S.pesos.sort((a, b) => a.fecha.localeCompare(b.fecha)); guardar(); render(); toast('Peso guardado');
+}
+
+/* ================= Yo ================= */
+function renderYo() {
+  const p = S.perfil, o = S.objetivo;
+  $('v-yo').innerHTML = `<div class="card plano"><div class="titulo">Yo</div></div>
+  <div class="card"><h2>Objetivo</h2>
+    <div class="fila"><div><label>Peso inicial (kg)</label><input id="o-ini" type="number" step="0.1" value="${o.kgInicio}"></div><div><label>Peso meta (kg)</label><input id="o-meta" type="number" step="0.1" value="${o.kgMeta}"></div></div>
+    <div class="fila"><div><label>Meses</label><input id="o-meses" type="number" value="${o.meses}"></div><div><label>Desde</label><input id="o-desde" type="date" value="${o.inicio}"></div></div></div>
+  <div class="card"><h2>Mis datos</h2>
+    <div class="fila"><div><label>Altura (cm)</label><input id="aj-alt" type="number" value="${p.altura || ''}"></div><div><label>Edad</label><input id="aj-edad" type="number" value="${p.edad || ''}"></div></div>
+    <label>Sexo (para la fórmula de calorías)</label><select id="aj-sexo"><option value="">Elegí</option><option value="H" ${p.sexo === 'H' ? 'selected' : ''}>Hombre</option><option value="M" ${p.sexo === 'M' ? 'selected' : ''}>Mujer</option></select></div>
+  <div class="card"><h2>Entrenamiento</h2>
+    <label>Peso de la pesa rusa (kg)</label><input id="aj-pesa" type="number" value="${p.pesa}">
+    <label>Inicio del plan</label><input id="aj-ini" type="date" value="${p.inicioPlan}">
+    <label>Descanso entre series de pesa</label><select id="aj-desc">${[60, 90, 120].map(s => `<option value="${s}" ${p.descanso === s ? 'selected' : ''}>${fmtMin(s)}</option>`).join('')}</select></div>
+  <div class="card"><h2>Voz</h2>
+    <label>Avisos por voz</label><select id="aj-voz"><option value="1" ${p.voz ? 'selected' : ''}>Sí</option><option value="0" ${!p.voz ? 'selected' : ''}>No</option></select>
+    <label>En el trote, avisar cada</label><select id="aj-cada">${[250, 500, 1000].map(m => `<option value="${m}" ${p.avisoCada === m ? 'selected' : ''}>${m < 1000 ? m + ' m' : '1 km'}</option>`).join('')}</select>
+    <p class="sub">En bici avisa cada el doble de distancia. La voz suena encima de tu música: Android la baja un poco mientras habla y después vuelve.</p>
+    <button onclick="decir('Así suena la voz de Kilómetro Cero. 500 metros. Tiempo 3 minutos 20. Ritmo 6 minutos 40 por kilómetro.', true)">Probar la voz</button>
+    <button class="pri" onclick="guardarAjustes()">Guardar todo</button></div>
+  <div class="card"><h2>Copia de seguridad</h2><p class="sub">Los datos viven solo en este celular. Bajá una copia cada tanto por si cambiás de teléfono o borrás el navegador.</p>
+    <button onclick="exportar()">Descargar copia</button>
+    <label>Restaurar desde una copia</label><input type="file" accept="application/json,.json" onchange="importar(this.files[0])"></div>`;
+}
+function guardarAjustes() {
+  const o = S.objetivo, p = S.perfil;
+  o.kgInicio = +$('o-ini').value || o.kgInicio; o.kgMeta = +$('o-meta').value || o.kgMeta; o.meses = Math.max(1, Math.round(+$('o-meses').value || o.meses)); o.inicio = $('o-desde').value || o.inicio;
+  p.altura = +$('aj-alt').value || null; p.edad = +$('aj-edad').value || null; p.sexo = $('aj-sexo').value || null;
+  p.pesa = +$('aj-pesa').value || 16; p.inicioPlan = $('aj-ini').value || p.inicioPlan; p.descanso = +$('aj-desc').value;
+  p.voz = $('aj-voz').value === '1'; p.avisoCada = +$('aj-cada').value;
+  guardar(); render(); toast('Guardado');
+}
+function exportar() {
+  const b = new Blob([JSON.stringify({ ...S, activo: null }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `kilometro-cero-${fechaLocal()}.json`; a.click();
+}
+function importar(f) {
+  if (!f) return; const r = new FileReader();
+  r.onload = () => { try { const d = JSON.parse(r.result); if (!d.perfil) throw 0; if (confirm('Esto reemplaza todos los datos actuales. ¿Seguir?')) { localStorage.setItem(KEY, JSON.stringify(d)); S = cargar(); S.activo = null; guardar(); render(); toast('Datos restaurados'); } } catch (e) { toast('El archivo no es una copia válida'); } };
+  r.readAsText(f);
+}
+
+/* ================= Navegación ================= */
+function irA(v) {
+  document.querySelectorAll('.vista').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  window.scrollTo(0, 0);
+  if (v === 'trote' && S.activo && S.activo.fin) renderTrote();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => irA(b.dataset.v));
+
+render();
+if (S.activo) { irA('trote'); if (!S.activo.fin && !S.activo.pausado) arrancarSensores(); }
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
