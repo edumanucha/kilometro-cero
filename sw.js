@@ -1,6 +1,6 @@
 // Primero intenta la red (para recibir cambios); si no hay conexión usa la copia guardada.
 // Solo guarda la app y la librería del mapa; los pedazos del mapa no se guardan para no llenar el celular.
-const CACHE = 'km-cero-v5';
+const CACHE = 'km-cero-v6';
 const ARCHIVOS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.origin !== location.origin && u.hostname !== 'unpkg.com') return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, u.origin === location.origin ? { cache: 'no-cache' } : {})
       .then(r => { const copia = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copia)); return r; })
       .catch(() => caches.match(e.request))
   );

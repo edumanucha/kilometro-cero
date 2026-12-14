@@ -102,6 +102,7 @@
 <script>
 /* ================= Datos ================= */
 const KEY = 'mi-entreno-v1';
+const APP_VERSION = '13/12/26 · 4';
 function fechaLocal(d = new Date()) { const z = d.getTimezoneOffset() * 60000; return new Date(d - z).toISOString().slice(0, 10); }
 function sumarDias(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return fechaLocal(d); }
 function diasEntre(a, b) { return Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5); }
@@ -312,6 +313,8 @@ function renderHoy() {
   let h = `<div class="card plano"><div class="sub">${DIAS_SEM[new Date().getDay()]} ${fmtFecha(fechaLocal())} · semana ${w}</div><div class="titulo">${titulo}</div></div>`;
   if (G) h += `<div class="card"><h2>Pesa en curso</h2><button class="pri" onclick="irA('pesa')">Volver a la rutina</button></div>`;
   if (S.activo) h += `<div class="card"><h2>${NOMBRE_ACT[S.activo.tipo]} en curso</h2><button class="pri" onclick="irA('trote')">Volver</button></div>`;
+  const hayDatos = S.trotes.length + S.sesiones.length + S.comidas.length > 0;
+  if (hayDatos && (!S.ultimaCopia || diasEntre(S.ultimaCopia, fechaLocal()) >= 7)) h += `<div class="card"><h2>Guardá una copia</h2><p class="sub" style="margin:0">${S.ultimaCopia ? `Tu última copia es del ${fmtFecha(S.ultimaCopia)}.` : 'Todavía no guardaste ninguna copia de tus datos.'} Mandátela a WhatsApp o Drive por si perdés o cambiás el celular.</p><button class="pri" onclick="exportar()">Guardar copia</button></div>`;
   h += `<div class="card"><div class="stats"><div><b>${r.kcal}</b><span>kcal semana</span></div><div><b>${r.km.toFixed(1)}</b><span>km</span></div><div><b>${hechas}/3</b><span>sesiones</span></div></div>
     <div class="prog" style="margin-top:14px">${est.map(e => `<i class="${e.pesa && e.cardio ? 'ok' : e.pesa || e.cardio ? 'medio' : ''}"></i>`).join('')}</div>
     <div class="sub">${hechas} de 3 sesiones completas</div></div>`;
@@ -452,7 +455,7 @@ function renderTrote() {
   } else {
     const bici = a.tipo !== 'trote';
     h = `<div class="fila" style="align-items:center;margin-top:12px"><div class="cap">${NOMBRE_ACT[a.tipo]}${a.plan ? ` · semana ${a.plan.w}, salida ${a.plan.r}` : ' libre'}${usaGPS(a) ? ' · GPS <span id="t-gps">...</span>' : ''}</div>
-      <div style="text-align:right"><button class="chico" onclick="alternarVoz()" id="b-voz">${S.perfil.voz ? 'Voz: sí' : 'Voz: no'}</button></div></div>
+      <div style="text-align:right;display:flex;gap:6px;justify-content:flex-end"><button class="chico" onclick="pantallaNegra()">Pantalla negra</button><button class="chico" onclick="alternarVoz()" id="b-voz">${S.perfil.voz ? 'Voz: sí' : 'Voz: no'}</button></div></div>
       ${a.plan ? `<div class="fase" id="t-fase"><b id="t-fase-n">...</b><span id="t-fase-r"></span></div>` : ''}
       <div class="circulo ${a.plan ? 'chico' : ''} ${a.pausado ? 'pausa' : ''}"><div class="grande" id="t-tiempo">0:00</div><div class="sub">tiempo</div></div>
       <div class="tres"><div><b id="t-km">0.00</b><span>km</span></div><div><b id="t-ritmo">--</b><span>${bici ? 'km/h' : 'ritmo'}</span></div><div><b id="t-kcal">0</b><span>kcal</span></div></div>
@@ -464,12 +467,21 @@ function renderTrote() {
   if (a && a.fin && $('v-trote').classList.contains('on') && usaGPS(a)) dibujarRuta($('mapa-fin'), a.ruta);
   if (a && !a.fin) tick();
 }
+/* Pantalla negra: la app sigue andando con la pantalla prendida pero casi sin gastar batería (en pantallas OLED el negro no consume) */
+function pantallaNegra() {
+  if ($('pn')) return;
+  const d = document.createElement('div'); d.id = 'pn';
+  d.style.cssText = 'position:fixed;inset:0;background:#000;z-index:3000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#333;text-align:center;user-select:none';
+  d.innerHTML = '<div id="pn-t" style="font-size:44px;font-weight:700;color:#444"></div><div id="pn-km" style="font-size:20px;color:#444"></div><div style="margin-top:30px;font-size:14px">Tocá dos veces para volver</div>';
+  d.ondblclick = () => d.remove(); document.body.appendChild(d); tick();
+}
 function alternarVoz() { S.perfil.voz = !S.perfil.voz; guardar(); if (!S.perfil.voz) speechSynthesis.cancel(); renderTrote(); }
 function segundosTrote() { const a = S.activo; return (a.acum + (a.pausado ? 0 : Date.now() - a.seg)) / 1000; }
 
 function tick() {
   const a = S.activo; if (!a || a.fin) return;
   const seg = segundosTrote(), km = a.dist / 1000, bici = a.tipo !== 'trote';
+  if ($('pn-t')) { $('pn-t').textContent = fmtTiempo(seg); $('pn-km').textContent = km.toFixed(2) + ' km' + (a.pausado ? ' · en pausa' : ''); }
   if ($('t-tiempo')) {
     $('t-tiempo').textContent = fmtTiempo(seg); $('t-km').textContent = km.toFixed(2);
     $('t-ritmo').textContent = bici ? (seg > 0 && km > 0.05 ? r1(km / (seg / 3600)) : '--') : fmtRitmo(seg, km);
@@ -553,7 +565,7 @@ function reanudarCardio() { const a = S.activo, n = Date.now(); a.seg = n; a.ult
 function alternarPausa() { S.activo.pausado ? reanudarCardio() : pausarCardio(false); }
 function finalizarCardio() {
   if (!confirm('¿Terminar la actividad?')) return;
-  const seg = segundosTrote(); pararSensores(); speechSynthesis && speechSynthesis.cancel();
+  const seg = segundosTrote(); pararSensores(); speechSynthesis && speechSynthesis.cancel(); if ($('pn')) $('pn').remove();
   S.activo.fin = { seg: Math.round(seg), km: S.activo.dist / 1000 }; guardar(); renderTrote();
 }
 function guardarCardio() {
@@ -791,8 +803,9 @@ function renderYo() {
     <p class="sub">En bici avisa cada el doble de distancia. La voz suena encima de tu música: Android la baja un poco mientras habla y después vuelve.</p>
     <button onclick="decir('Así suena la voz de Kilómetro Cero. 500 metros. Tiempo 3 minutos 20. Ritmo 6 minutos 40 por kilómetro.', true)">Probar la voz</button>
     <button class="pri" onclick="guardarAjustes()">Guardar todo</button></div>
+  <div class="card"><h2>La app</h2><p class="sub" style="margin:0">Versión ${APP_VERSION}. Cada vez que la abrís con internet se fija si hay una nueva.</p><button onclick="buscarActualizacion()">Buscar actualización</button></div>
   <div class="card"><h2>Copia de seguridad</h2><p class="sub">Todo lo que hacés se guarda solo en este celular, cada vez que tocás Guardar o Agregar, aunque cierres la app o no tengas internet. Se pierde únicamente si desinstalás la app, borrás los datos de Chrome o cambiás de teléfono: para eso, bajá una copia cada tanto (por ejemplo una vez por mes) y guardala en Drive o mandatela por WhatsApp.</p>
-    <button onclick="exportar()">Descargar copia</button>
+    <button class="pri" onclick="exportar()">Guardar copia (WhatsApp, Drive o descarga)</button>${S.ultimaCopia ? `<p class="sub">Última copia: ${fmtFecha(S.ultimaCopia)}.</p>` : ''}
     <label>Restaurar desde una copia</label><input type="file" accept="application/json,.json" onchange="importar(this.files[0])"></div>`;
 }
 function guardarAjustes() {
@@ -803,9 +816,32 @@ function guardarAjustes() {
   p.voz = $('aj-voz').value === '1'; p.avisoCada = +$('aj-cada').value;
   guardar(); render(); toast('Guardado');
 }
-function exportar() {
-  const b = new Blob([JSON.stringify({ ...S, activo: null }, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `kilometro-cero-${fechaLocal()}.json`; a.click();
+async function exportar() {
+  const nombre = `kilometro-cero-${fechaLocal()}.json`, txt = JSON.stringify({ ...S, activo: null }, null, 2);
+  const listo = () => { S.ultimaCopia = fechaLocal(); guardar(); render(); toast('Copia guardada'); };
+  try {
+    const f = new File([txt], nombre, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Copia de Kilómetro Cero' }); listo(); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = nombre; a.click(); listo();
+}
+async function buscarActualizacion() {
+  if (!navigator.onLine) { toast('Necesitás internet para actualizar'); return; }
+  toast('Bajando la última versión...');
+  try { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } catch (e) {}
+  try { await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch (e) {}
+  location.reload();
+}
+function revisarVersion() {
+  if (!navigator.onLine) return;
+  fetch('./index.html', { cache: 'no-store' }).then(r => r.text()).then(t => {
+    const m = t.match(/const APP_VERSION = '([^']+)'/);
+    if (m && m[1] !== APP_VERSION && !$('aviso-version')) {
+      const d = document.createElement('div'); d.id = 'aviso-version'; d.className = 'card';
+      d.innerHTML = `<h2>Hay una versión nueva</h2><button class="pri" onclick="buscarActualizacion()">Actualizar ahora</button>`;
+      $('v-hoy').prepend(d);
+    }
+  }).catch(() => {});
 }
 function importar(f) {
   if (!f) return; const r = new FileReader();
@@ -826,6 +862,7 @@ render();
 if (S.activo) { irA('trote'); if (!S.activo.fin && !S.activo.pausado) arrancarSensores(); }
 /* Pide al navegador que no borre los datos de la app aunque falte espacio */
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+revisarVersion();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
